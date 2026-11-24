@@ -61,10 +61,12 @@ import static io.helidon.extensions.mcp.codegen.McpTypes.OPTIONAL_TOOL_ANNOTATIO
 
 class McpToolCodegen {
     private final McpRecorder recorder;
+    private final CodegenContext context;
     private final CodegenLogger logger;
 
     McpToolCodegen(McpRecorder recorder, CodegenContext context) {
         this.recorder = recorder;
+        this.context = context;
         this.logger = context.logger();
     }
 
@@ -153,7 +155,7 @@ class McpToolCodegen {
         }
 
         if (!fields.isEmpty()) {
-            addSchemaMethodBody(tool, method, fields, required);
+            addSchemaMethodBody(tool, method, fields, required, context);
         } else {
             method.addContentLine("return \"\";");
         }
