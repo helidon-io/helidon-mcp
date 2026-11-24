@@ -19,6 +19,7 @@ package io.helidon.extensions.mcp.codegen;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import io.helidon.codegen.classmodel.InnerClass;
 import io.helidon.codegen.classmodel.Method;
@@ -43,15 +44,18 @@ class McpJsonSchemaCodegen {
     private McpJsonSchemaCodegen() {
     }
 
-    static void addSchemaMethodBody(InnerClass.Builder tool,
-                                    Method.Builder method,
+    static void addSchemaMethodBody(Method.Builder method, List<TypedElementInfo> fields) {
+        addSchemaMethodBody(method, fields, List.of());
+    }
+
+    static void addSchemaMethodBody(Method.Builder method, List<TypedElementInfo> fields, List<String> required) {
+        addSchemaMethodBody(method, fields, required, Set.of());
+    }
+
+    static void addSchemaMethodBody(Method.Builder method,
                                     List<TypedElementInfo> fields,
-                                    List<String> required) {
-        if (fields.stream()
-                .map(TypedElementInfo::typeName)
-                .anyMatch(type -> !isPrimitiveJsonSchemaType(type) && !isCollection(type))) {
-            tool.addMethod(McpJsonSchemaCodegen::addEmbeddedSchemaMethod);
-        }
+                                    List<String> required,
+                                    Set<String> nullable) {
         method.addContentLine("var builder = new StringBuilder();");
         method.addContentLine("builder.append(\"{\");");
         method.addContentLine("builder.append(\"\\\"type\\\": \\\"object\\\", \\\"properties\\\": {\");");
@@ -59,7 +63,7 @@ class McpJsonSchemaCodegen {
         int n = fields.size();
         for (int i = 0; i < n; i++) {
             TypedElementInfo field = fields.get(i);
-            addPropertySchema(tool, method, field);
+            addPropertySchema(method, field, nullable.contains(field.elementName()));
             if (i < n - 1) {
                 method.addContentLine("builder.append(\", \");");
             }
@@ -82,77 +86,58 @@ class McpJsonSchemaCodegen {
         method.addContentLine("return builder.toString();");
     }
 
-    static void addSchemaField(InnerClass.Builder tool, String name, TypeName modelType, boolean embedded) {
-        // Generated service descriptors use dots for nested types, while Class.getName() uses '$'.
-        tool.addField(field -> field.name(name)
-                .accessModifier(AccessModifier.PRIVATE)
-                .isFinal(true)
-                .type(TypeNames.STRING)
-                .addContent(embedded ? "embeddedSchema(" : "")
-                .addContent(SERVICES)
-                .addContent(".getNamed(")
-                .addContent(JSON_SCHEMA_PROVIDER)
-                .addContent(".class, ")
-                .addContentLiteral(modelType.fqName())
-                .addContent(").jsonSchema()")
-                .addContent(embedded ? ")" : ""));
-    }
-
-    private static void addEmbeddedSchemaMethod(Method.Builder method) {
-        // Only a schema resource root can declare its own dialect.
-        method.name("embeddedSchema")
-                .accessModifier(AccessModifier.PRIVATE)
-                .isStatic(true)
-                .returnType(TypeNames.STRING)
-                .addParameter(param -> param.name("schema").type(TypeNames.STRING))
-                .addContent("var value = ").addContent(JSON_PARSER).addContentLine(".create(schema).readJsonValue();")
-                .addContent("if (value instanceof ").addContent(JSON_OBJECT)
-                .addContentLine(" object && object.containsKey(\"$schema\") && !object.containsKey(\"$id\")) {")
-                .addContent("return ").addContent(JSON_OBJECT)
-                .addContentLine(".builder().from(object).unset(\"$schema\").build().toString();")
-                .addContentLine("}")
-                .addContentLine("return schema;");
-    }
-
-    private static void addPropertySchema(InnerClass.Builder tool, Method.Builder method, TypedElementInfo element) {
+    private static void addPropertySchema(Method.Builder method, TypedElementInfo element, boolean nullable) {
         TypeName typeName = element.typeName();
         Optional<String> description = getDescription(element);
-        if (isPrimitiveJsonSchemaType(typeName)) {
-            method.addContent("builder.append(\"\\\"")
-                    .addContent(element.elementName())
-                    .addContentLine("\\\": {\");");
-
+        method.addContent("builder.append(")
+                .addContentLiteral("\"" + element.elementName() + "\": ")
+                .addContentLine(");");
+        if (nullable) {
+            method.addContentLine("builder.append(\"{\");");
             description.ifPresent(desc -> addDescription(method, desc));
-
-            method.addContent("builder.append(\"\\\"type\\\": \\\"")
-                    .addContent(mapTypeName(typeName))
-                    .addContentLine("\\\"\");")
-                    .addContentLine("builder.append(\"}\");");
+            method.addContentLine("builder.append(\"\\\"anyOf\\\": [\");");
+            addTypeSchema(method, typeName);
+            method.addContentLine("builder.append(\", {\\\"type\\\": \\\"null\\\"}]}\");");
             return;
         }
+        if (isPrimitiveJsonSchemaType(typeName) || isCollection(typeName)) {
+            method.addContentLine("builder.append(\"{\");");
+            description.ifPresent(desc -> addDescription(method, desc));
+            addTypeSchemaBody(method, typeName);
+            method.addContentLine("builder.append(\"}\");");
+            return;
+        }
+        method.addContentLine("builder.append(inputSchema_" + element.elementName() + ");");
+    }
+
+    private static void addTypeSchema(Method.Builder method, TypeName typeName) {
+        if (isPrimitiveJsonSchemaType(typeName) || isCollection(typeName)) {
+            method.addContentLine("builder.append(\"{\");");
+            addTypeSchemaBody(method, typeName);
+            method.addContentLine("builder.append(\"}\");");
+            return;
+        }
+        TypeName schemaType = TypeName.builder()
+                .packageName(typeName.packageName())
+                .className(typeName.className().replace('.', '_') + "__JsonSchema")
+                .build();
+        method.addContent("builder.append(")
+                .addContent(SERVICES)
+                .addContent(".get(")
+                .addContent(schemaType)
+                .addContentLine(".class).jsonSchema());");
+    }
+
+    private static void addTypeSchemaBody(Method.Builder method, TypeName typeName) {
         if (isCollection(typeName)) {
             TypeName argument = typeName.boxed().typeArguments().getFirst();
-            method.addContent("builder.append(\"\\\"")
-                    .addContent(element.elementName())
-                    .addContentLine("\\\": {\");");
-
-            description.ifPresent(desc -> addDescription(method, desc));
-
-            method.addContentLine("builder.append(\"\\\"type\\\": \\\"array\\\",\");")
-                    .addContent("builder.append(\"\\\"items\\\": {\\\"type\\\": \\\"")
-                    .addContent(mapTypeName(argument))
-                    .addContentLine("\\\" }\");")
-                    .addContentLine("builder.append(\"}\");");
+            method.addContentLine("builder.append(\"\\\"type\\\": \\\"array\\\", \\\"items\\\": \");");
+            addTypeSchema(method, argument);
             return;
         }
-
-        String schemaField = "inputSchema_" + element.elementName();
-        addSchemaField(tool, schemaField, typeName, true);
-        method.addContent("builder.append(\"\\\"")
-                .addContent(element.elementName())
-                .addContent("\\\": \" + ")
-                .addContent(schemaField)
-                .addContentLine(");");
+        method.addContent("builder.append(\"\\\"type\\\": \\\"")
+                .addContent(mapTypeName(typeName))
+                .addContentLine("\\\"\");");
     }
 
     private static void addDescription(Method.Builder method, String description) {
@@ -171,6 +156,41 @@ class McpJsonSchemaCodegen {
                 || isBoolean(typeName)
                 || isIntegerNumber(typeName)
                 || isRealNumber(typeName);
+    }
+
+    static void addInputSchema(InnerClass.Builder tool, TypedElementInfo parameter) {
+        TypeName model = parameter.typeName();
+        if (isPrimitiveJsonSchemaType(model) || isCollection(model)) {
+            return;
+        }
+        tool.addMethod(McpJsonSchemaCodegen::addEmbeddedSchemaMethod);
+        tool.addField(field -> field.name("inputSchema_" + parameter.elementName())
+                .accessModifier(AccessModifier.PRIVATE)
+                .isFinal(true)
+                .type(TypeNames.STRING)
+                .addContent("embeddedModelSchema(")
+                .addContent(McpTypes.SERVICES)
+                .addContent(".getNamed(")
+                .addContent(JSON_SCHEMA_PROVIDER)
+                .addContent(".class, ")
+                .addContentLiteral(model.fqName())
+                .addContent(").jsonSchema())"));
+    }
+
+    private static void addEmbeddedSchemaMethod(Method.Builder method) {
+        // Only a schema resource root can declare its own dialect.
+        method.name("embeddedModelSchema")
+                .accessModifier(AccessModifier.PRIVATE)
+                .isStatic(true)
+                .returnType(TypeNames.STRING)
+                .addParameter(param -> param.name("schema").type(TypeNames.STRING))
+                .addContent("var value = ").addContent(JSON_PARSER).addContentLine(".create(schema).readJsonValue();")
+                .addContent("if (value instanceof ").addContent(JSON_OBJECT)
+                .addContentLine(" object && object.containsKey(\"$schema\") && !object.containsKey(\"$id\")) {")
+                .addContent("return ").addContent(JSON_OBJECT)
+                .addContentLine(".builder().from(object).unset(\"$schema\").build().toString();")
+                .addContentLine("}")
+                .addContentLine("return schema;");
     }
 
     static String mapTypeName(TypeName typeName) {
