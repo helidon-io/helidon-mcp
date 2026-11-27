@@ -45,7 +45,7 @@ abstract class AbstractLangchain4jResourceTemplatesServerTest {
     @Test
     void readResource() {
         List<McpResourceTemplate> result = client.listResourceTemplates();
-        assertThat(result.size(), is(7));
+        assertThat(result.size(), is(8));
 
         McpResourceTemplate first = result.getFirst();
         assertThat(first.name(), is("resource"));
@@ -86,6 +86,10 @@ abstract class AbstractLangchain4jResourceTemplatesServerTest {
         McpResourceTemplate seventh = result.get(6);
         assertThat(seventh.name(), is("resource6"));
         assertThat(seventh.uriTemplate(), is("docs://{collection}/{documentId}"));
+
+        McpResourceTemplate eighth = result.get(7);
+        assertThat(eighth.name(), is("resource7"));
+        assertThat(eighth.uriTemplate(), is("manuals://documents/{document.id}"));
     }
 
     @Test
@@ -124,5 +128,13 @@ abstract class AbstractLangchain4jResourceTemplatesServerTest {
 
         McpTextResourceContents content = (McpTextResourceContents) result.contents().getFirst();
         assertThat(content.text(), is("manuals/42"));
+    }
+
+    @Test
+    void readResourceWithDottedTemplateParam() {
+        McpReadResourceResult result = client.readResource("manuals://documents/42");
+
+        McpTextResourceContents content = (McpTextResourceContents) result.contents().getFirst();
+        assertThat(content.text(), is("42"));
     }
 }

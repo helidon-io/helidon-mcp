@@ -27,6 +27,8 @@ import io.helidon.json.JsonObject;
 import io.helidon.jsonrpc.core.JsonRpcParams;
 
 class McpResourceTemplate implements McpResource {
+    private static final Pattern VARIABLE = Pattern.compile("\\{(\\w+(?:\\.\\w+)*)}");
+
     private final McpResource delegate;
     private final List<String> variables;
     private final LazyValue<Pattern> pattern;
@@ -89,7 +91,7 @@ class McpResourceTemplate implements McpResource {
     }
 
     private Pattern createPattern(String uri) {
-        Matcher matcher = Pattern.compile("\\{(\\w+)}").matcher(uri);
+        Matcher matcher = VARIABLE.matcher(uri);
         StringBuilder regex = new StringBuilder();
         while (matcher.find()) {
             variables.add(matcher.group(1));

@@ -94,4 +94,12 @@ class McpResourceTemplatesServer {
     String resource6(@Mcp.TemplateParam("documentId") String id, String collection) {
         return collection + "/" + id;
     }
+
+    @Mcp.Resource(
+            uri = "manuals://documents/{document.id}",
+            mediaType = RESOURCE_MEDIA_TYPE,
+            description = RESOURCE_DESCRIPTION)
+    String resource7(@Mcp.TemplateParam("document.id") String id) {
+        return id;
+    }
 }
