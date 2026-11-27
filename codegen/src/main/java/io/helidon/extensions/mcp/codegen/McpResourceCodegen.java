@@ -35,6 +35,7 @@ import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.createClassName;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.getElementsWithAnnotation;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isMcpType;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isResourceTemplate;
+import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.userVariableName;
 import static io.helidon.extensions.mcp.codegen.McpTypes.HELIDON_MEDIA_TYPE;
 import static io.helidon.extensions.mcp.codegen.McpTypes.HELIDON_MEDIA_TYPES;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_NAME;
@@ -183,21 +184,15 @@ class McpResourceCodegen {
             }
             if (isResourceTemplate(uri)) {
                 if (TypeNames.STRING.equals(parameter.typeName())) {
-                    String argumentName = parameter.elementName() + "$Arg";
-                    String encodedName = parameter.elementName() + "$Enc";
+                    String argumentName = userVariableName(parameter);
                     parameters.add(argumentName);
-                    builder.addContent("String ")
-                            .addContent(encodedName)
-                            .addContent(" = request.parameters().get(")
-                            .addContentLiteral(parameter.elementName())
-                            .addContentLine(").asString().orElse(\"\");");
                     builder.addContent("String ")
                             .addContent(argumentName)
                             .addContent(" = ")
                             .addContent(URI_PATH)
-                            .addContent(".create(")
-                            .addContent(encodedName)
-                            .addContentLine(").path();");
+                            .addContent(".create(request.parameters().get(")
+                            .addContentLiteral(parameter.elementName())
+                            .addContentLine(").asString().orElse(\"\")).path();");
                     continue;
                 }
             }

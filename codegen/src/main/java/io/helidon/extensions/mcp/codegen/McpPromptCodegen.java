@@ -35,6 +35,7 @@ import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.createClassName;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.getElementsWithAnnotation;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isIgnoredSchemaElement;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isMcpType;
+import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.userVariableName;
 import static io.helidon.extensions.mcp.codegen.McpTypes.LIST_MCP_PROMPT_ARGUMENT;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_DESCRIPTION;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_NAME;
@@ -114,7 +115,7 @@ class McpPromptCodegen {
                 continue;
             }
             if (param.typeName().equals(TypeNames.STRING)) {
-                String argumentName = param.elementName() + "$Arg";
+                String argumentName = userVariableName(param);
                 parameters.add(argumentName);
                 builder.addContent(param.typeName().classNameWithEnclosingNames())
                         .addContent(" ")

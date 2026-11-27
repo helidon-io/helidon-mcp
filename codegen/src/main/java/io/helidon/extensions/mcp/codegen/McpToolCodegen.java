@@ -43,6 +43,7 @@ import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isIgnoredSchemaEl
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isList;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isMcpType;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isNumber;
+import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.userVariableName;
 import static io.helidon.extensions.mcp.codegen.McpJsonSchemaCodegen.addSchemaMethodBody;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_DESCRIPTION;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_NAME;
@@ -176,7 +177,7 @@ class McpToolCodegen {
                 parameters.add("request");
                 continue;
             }
-            String argumentName = param.elementName() + "$Arg";
+            String argumentName = userVariableName(param);
             parameters.add(argumentName);
             if (TypeNames.STRING.equals(param.typeName())) {
                 builder.addContent("var ")
