@@ -15,7 +15,12 @@
  */
 package io.helidon.extensions.mcp.tests.declarative;
 
+import io.helidon.http.HeaderNames;
+import io.helidon.http.Status;
+import io.helidon.json.JsonObject;
+import io.helidon.jsonrpc.core.JsonRpcError;
 import io.helidon.webclient.jsonrpc.JsonRpcClient;
+import io.helidon.webclient.jsonrpc.JsonRpcClientResponse;
 import io.helidon.webserver.WebServer;
 import io.helidon.webserver.testing.junit5.ServerTest;
 
@@ -23,6 +28,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 @ServerTest
 class McpStatelessAnnotationTest {
@@ -62,5 +68,38 @@ class McpStatelessAnnotationTest {
             assertThat(response.error().isEmpty(), is(false));
             assertThat(response.error().map(error -> error.message()).orElseThrow(), is("Session not found"));
         }
+    }
+
+    @Test
+    void setLogLevelWithoutSession() {
+        var request = statefulClient.rpcMethod("logging/setLevel")
+                .rpcId(3)
+                .param("level", "info");
+
+        try (var response = request.submit()) {
+            assertSessionNotFound(response, 3);
+        }
+    }
+
+    @Test
+    void completeWithUnknownSession() {
+        var request = statefulClient.rpcMethod("completion/complete")
+                .rpcId(4)
+                .header(HeaderNames.create("Mcp-Session-Id"), "unknown-session")
+                .param("ref", JsonObject.builder().set("type", "ref/prompt").set("name", "prompt").build())
+                .param("argument", JsonObject.builder().set("name", "argument").set("value", "a").build());
+
+        try (var response = request.submit()) {
+            assertSessionNotFound(response, 4);
+        }
+    }
+
+    private static void assertSessionNotFound(JsonRpcClientResponse response, long requestId) {
+        assertThat(response.status(), is(Status.NOT_FOUND_404));
+        var error = response.error().orElseThrow(() -> new AssertionError("Missing JSON-RPC session error"));
+        assertAll(
+                () -> assertThat(response.asJsonObject().longValue("id").orElseThrow(), is(requestId)),
+                () -> assertThat(error.code(), is(JsonRpcError.INVALID_REQUEST)),
+                () -> assertThat(error.message(), is("Session not found")));
     }
 }
