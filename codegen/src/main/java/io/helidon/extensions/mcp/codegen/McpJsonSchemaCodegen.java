@@ -101,14 +101,18 @@ class McpJsonSchemaCodegen {
             method.addContent("builder.append(")
                     .addContentLiteral("{" + description + "\"type\": \"array\", \"items\": ")
                     .addContentLine(");");
-            addValueSchema(method, itemType, context, "");
+            addValueSchema(method, itemType, context, "", true);
             method.addContentLine("builder.append(\"}\");");
         } else {
-            addValueSchema(method, typeName, context, description);
+            addValueSchema(method, typeName, context, description, false);
         }
     }
 
-    private static void addValueSchema(Method.Builder method, TypeName typeName, CodegenContext context, String description) {
+    private static void addValueSchema(Method.Builder method,
+                                       TypeName typeName,
+                                       CodegenContext context,
+                                       String description,
+                                       boolean arrayItem) {
         if (isPrimitiveJsonSchemaType(typeName)) {
             method.addContent("builder.append(")
                     .addContentLiteral("{" + description + "\"type\": \"" + mapTypeName(typeName) + "\"}")
@@ -117,7 +121,7 @@ class McpJsonSchemaCodegen {
         }
         var enumType = context.typeInfo(typeName).filter(type -> type.kind() == ElementKind.ENUM);
         method.addContent("builder.append(");
-        if (enumType.isEmpty()) {
+        if (enumType.isEmpty() || (!arrayItem && enumType.get().hasAnnotation(JSON_SCHEMA))) {
             addDeclaredSchema(method, typeName);
         } else {
             String constants = enumType.get().elementInfo().stream()
@@ -125,7 +129,7 @@ class McpJsonSchemaCodegen {
                     .map(item -> "\"" + item.elementName() + "\"")
                     .collect(Collectors.joining(", "));
             if (enumType.get().hasAnnotation(JSON_SCHEMA)) {
-                // Helidon generates an object schema for an annotated enum. Keep its metadata on the string input.
+                // Enum collection items use constant names and retain the declared schema metadata.
                 method.addContent(JsonObject.class)
                         .addContent(".builder().setStrings(\"enum\", ")
                         .addContent(List.class)
