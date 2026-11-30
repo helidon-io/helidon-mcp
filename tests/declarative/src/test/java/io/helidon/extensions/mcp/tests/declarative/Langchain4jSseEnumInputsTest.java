@@ -15,19 +15,44 @@
  */
 package io.helidon.extensions.mcp.tests.declarative;
 
+import java.util.concurrent.TimeUnit;
+
 import io.helidon.webserver.WebServer;
 import io.helidon.webserver.testing.junit5.ServerTest;
 
 import dev.langchain4j.mcp.client.transport.http.HttpMcpTransport;
+import dev.langchain4j.mcp.protocol.McpClientMessage;
+import org.junit.jupiter.api.AfterEach;
 
 @ServerTest
 @SuppressWarnings("removal")
 class Langchain4jSseEnumInputsTest extends AbstractLangchain4jEnumInputsTest {
+    private final HttpMcpTransport transport;
+
     Langchain4jSseEnumInputsTest(WebServer server) {
-        super(new HttpMcpTransport.Builder()
-                      .sseUrl("http://localhost:" + server.port() + "/enum-inputs")
-                      .logRequests(true)
-                      .logResponses(true)
-                      .build());
+        var transport = new HttpMcpTransport.Builder()
+                .sseUrl("http://localhost:" + server.port() + "/enum-inputs")
+                .logRequests(true)
+                .logResponses(true)
+                .build();
+        super(transport);
+        this.transport = transport;
+    }
+
+    @AfterEach
+    void disconnectSession() throws Exception {
+        // A notification has no SSE reply. Wait for its HTTP acknowledgement before the superclass closes the client.
+        transport.executeOperationWithResponse(new DisconnectNotification()).get(10, TimeUnit.SECONDS);
+    }
+
+    private static class DisconnectNotification extends McpClientMessage {
+        DisconnectNotification() {
+            // Helidon's disconnect method is outside LangChain4j's enum of standard MCP methods.
+            super(null, null);
+        }
+
+        public String getMethod() {
+            return "session/disconnect";
+        }
     }
 }
