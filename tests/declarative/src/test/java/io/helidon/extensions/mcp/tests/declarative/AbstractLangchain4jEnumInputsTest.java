@@ -30,6 +30,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -56,6 +57,13 @@ abstract class AbstractLangchain4jEnumInputsTest {
         ToolSpecification tool = tool("createProject");
 
         assertThat(tool.parameters().properties().get("flavor"), is(expected));
+    }
+
+    @Test
+    void discoversToolsAlongsideEnumWithoutConstants() {
+        var names = client.listTools().stream().map(ToolSpecification::name).toList();
+
+        assertThat(names, hasItems("emptyOptions", "createProject"));
     }
 
     @Test
