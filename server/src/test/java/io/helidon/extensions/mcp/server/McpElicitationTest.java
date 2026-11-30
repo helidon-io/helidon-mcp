@@ -74,7 +74,8 @@ class McpElicitationTest {
             session.acceptResponse(new McpResponseImpl(clientResponse, Context.create()));
             return null;
         }).when(sink).emit(any(SseEvent.class));
-        McpElicitation elicitation = new McpFeatures(session, new McpStreamableHttpTransport(httpResponse)).elicitation();
+        var transport = new McpStreamableHttpTransport(httpResponse, false);
+        McpElicitation elicitation = new McpFeatures(session, transport).elicitation();
 
         McpElicitationResponse response = elicitation.requestUrl(request -> request
                 .message("Authorize access")
@@ -121,7 +122,8 @@ class McpElicitationTest {
             }
             return null;
         }).when(sink).emit(any(SseEvent.class));
-        McpElicitation elicitation = new McpFeatures(session, new McpStreamableHttpTransport(httpResponse)).elicitation();
+        var transport = new McpStreamableHttpTransport(httpResponse, false);
+        McpElicitation elicitation = new McpFeatures(session, transport).elicitation();
 
         CompletableFuture<McpElicitationResponse> formResponse = CompletableFuture.supplyAsync(() -> elicitation.request(request ->
                 request.message("Provide details")
@@ -157,7 +159,7 @@ class McpElicitationTest {
             requestsSent.countDown();
             return null;
         }).when(sink).emit(any());
-        McpFeatures features = new McpFeatures(session, new McpStreamableHttpTransport(httpResponse));
+        McpFeatures features = new McpFeatures(session, new McpStreamableHttpTransport(httpResponse, false));
         McpElicitation elicitation = features.elicitation();
         AtomicReference<Throwable> formFailure = new AtomicReference<>();
         AtomicReference<Throwable> urlFailure = new AtomicReference<>();
@@ -204,7 +206,8 @@ class McpElicitationTest {
                 {"elicitation": {"form": {}}}
                 """);
         JsonRpcResponse httpResponse = mock(JsonRpcResponse.class);
-        McpElicitation elicitation = new McpFeatures(session, new McpStreamableHttpTransport(httpResponse)).elicitation();
+        var transport = new McpStreamableHttpTransport(httpResponse, false);
+        McpElicitation elicitation = new McpFeatures(session, transport).elicitation();
         McpElicitationUrlRequest request = McpElicitationUrlRequest.builder()
                 .message("Authorize access")
                 .elicitationId("elicitation-id")
@@ -223,7 +226,8 @@ class McpElicitationTest {
     void rejectsNullUrlElicitationRequestAtApiBoundary(String capabilities) {
         McpSession session = session(capabilities);
         JsonRpcResponse httpResponse = mock(JsonRpcResponse.class);
-        McpElicitation elicitation = new McpFeatures(session, new McpStreamableHttpTransport(httpResponse)).elicitation();
+        var transport = new McpStreamableHttpTransport(httpResponse, false);
+        McpElicitation elicitation = new McpFeatures(session, transport).elicitation();
 
         NullPointerException exception = assertThrows(NullPointerException.class,
                                                       () -> elicitation.requestUrl((McpElicitationUrlRequest) null));

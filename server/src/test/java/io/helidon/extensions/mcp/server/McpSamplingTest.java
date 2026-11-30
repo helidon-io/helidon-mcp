@@ -128,10 +128,10 @@ class McpSamplingTest {
     void reportsSamplingToolsCapability() {
         McpSampling basic = sampling(session(McpProtocolVersion.VERSION_2025_11_25, """
                 {"sampling": {}}
-                """), new McpStreamableHttpTransport(mock(JsonRpcResponse.class)));
+                """), new McpStreamableHttpTransport(mock(JsonRpcResponse.class), false));
         McpSampling withTools = sampling(session(McpProtocolVersion.VERSION_2025_11_25, """
                 {"sampling": {"tools": {}}}
-                """), new McpStreamableHttpTransport(mock(JsonRpcResponse.class)));
+                """), new McpStreamableHttpTransport(mock(JsonRpcResponse.class), false));
 
         assertThat(basic.enabledTools(), is(false));
         assertThat(withTools.enabledTools(), is(true));
@@ -141,10 +141,10 @@ class McpSamplingTest {
     void reportsSamplingContextCapability() {
         McpSampling basic = sampling(session(McpProtocolVersion.VERSION_2025_11_25, """
                 {"sampling": {}}
-                """), new McpStreamableHttpTransport(mock(JsonRpcResponse.class)));
+                """), new McpStreamableHttpTransport(mock(JsonRpcResponse.class), false));
         McpSampling withContext = sampling(session(McpProtocolVersion.VERSION_2025_11_25, """
                 {"sampling": {"context": {}}}
-                """), new McpStreamableHttpTransport(mock(JsonRpcResponse.class)));
+                """), new McpStreamableHttpTransport(mock(JsonRpcResponse.class), false));
 
         assertThat(basic.enabledContext(), is(false));
         assertThat(withContext.enabledContext(), is(true));
@@ -177,7 +177,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .addTool(weather.name())
                 .addTool(time.name())
@@ -236,7 +236,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpTransport transport = new McpStreamableHttpTransport(response);
+        McpTransport transport = new McpStreamableHttpTransport(response, false);
         McpFeatures features = new McpFeatures(session, transport);
         McpSampling sampling = features.sampling();
         McpSamplingRequest request = McpSamplingRequest.builder()
@@ -295,7 +295,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .addTextMessage(McpRole.USER, "Use every request option")
                 .addTool(tool.name())
@@ -364,7 +364,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .addTextMessage(McpRole.USER, "Use the tools")
                 .addTool(broken.name())
@@ -397,7 +397,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
 
         assertThrows(NullPointerException.class, () -> sampling.request(req -> req.addTool(empty.name())));
 
@@ -431,7 +431,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
 
         McpSamplingException exception = assertThrows(McpSamplingException.class,
                                                       () -> sampling.request(req -> req
@@ -456,7 +456,7 @@ class McpSamplingTest {
             requestSent.countDown();
             return null;
         }).when(sink).emit(any());
-        McpFeatures features = new McpFeatures(session, new McpStreamableHttpTransport(response));
+        McpFeatures features = new McpFeatures(session, new McpStreamableHttpTransport(response, false));
         AtomicReference<Throwable> failure = new AtomicReference<>();
         Thread samplingThread = Thread.ofVirtual().start(() -> {
             try {
@@ -500,7 +500,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpFeatures features = new McpFeatures(session, new McpStreamableHttpTransport(response));
+        McpFeatures features = new McpFeatures(session, new McpStreamableHttpTransport(response, false));
         features.cancellation().registerCancellationHook(parentCancellations::incrementAndGet);
 
         McpSamplingResponse samplingResponse = features.sampling().request(request -> request.addTool(tool.name()));
@@ -544,7 +544,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
 
         McpInternalException exception = assertThrows(McpInternalException.class,
                                                       () -> sampling.request(req -> req
@@ -581,7 +581,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .addTextMessage(McpRole.USER, "Count twice")
                 .addTool(tool.name())
@@ -622,7 +622,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .addTool(tool.name())
                 .build();
@@ -648,7 +648,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .addTextMessage(McpRole.USER, "Continue the conversation")
                 .addMessage(message(McpRole.ASSISTANT, McpSamplingToolUseContent.builder()
@@ -687,7 +687,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
 
         McpSamplingException exception = assertThrows(McpSamplingException.class,
                                                       () -> sampling.request(req -> req.addTool(tool.name())));
@@ -703,7 +703,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         McpSampling sampling = sampling(session(McpProtocolVersion.VERSION_2025_11_25, """
                 {"sampling": {"tools": {}}}
-                """, tool), new McpStreamableHttpTransport(response));
+                """, tool), new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .addTool(tool.name())
                 .addTool(tool.name())
@@ -721,7 +721,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         McpSampling sampling = sampling(session(McpProtocolVersion.VERSION_2025_11_25, """
                 {"sampling": {"tools": {}}}
-                """, tool), new McpStreamableHttpTransport(response));
+                """, tool), new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .addTool("missing")
                 .build();
@@ -739,7 +739,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         McpSampling sampling = sampling(session(McpProtocolVersion.VERSION_2025_11_25, """
                 {"sampling": {"tools": {}}}
-                """, first, second), new McpStreamableHttpTransport(response));
+                """, first, second), new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .addTool("duplicate")
                 .build();
@@ -764,7 +764,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
 
         McpSamplingResponse samplingResponse = sampling.request(req -> req.addTool(weather.name()));
 
@@ -790,7 +790,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .tools(List.of())
                 .build();
@@ -819,7 +819,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .addTool(tool.name())
                 .toolChoice(McpToolChoice.NONE)
@@ -854,7 +854,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .addTool(tool.name())
                 .build();
@@ -908,7 +908,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
 
         McpSamplingResponse samplingResponse = sampling.request(builder -> builder.addTool(recursive.name()));
 
@@ -938,7 +938,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .addTool(tool.name())
                 .build();
@@ -983,7 +983,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
 
         McpSamplingException exception = assertThrows(McpSamplingException.class,
                                                       () -> sampling.request(req -> req.addTool(tool.name())));
@@ -1019,7 +1019,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
 
         McpSamplingResponse samplingResponse = sampling.request(req -> req.addTool(tool.name()));
 
@@ -1043,7 +1043,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .addTextMessage(McpRole.USER, "Hello")
                 .build();
@@ -1066,7 +1066,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .addTool(tool.name())
                 .toolChoice(McpToolChoice.REQUIRED)
@@ -1090,7 +1090,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .addTool(tool.name())
                 .build();
@@ -1112,7 +1112,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
 
         McpSamplingResponse samplingResponse = sampling.request(req -> req.addTextMessage("Hello"));
 
@@ -1130,7 +1130,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .timeout(Duration.ZERO)
                 .build();
@@ -1146,7 +1146,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         McpSampling sampling = sampling(session(McpProtocolVersion.VERSION_2025_11_25, """
                 {"sampling": {}}
-                """), new McpStreamableHttpTransport(response));
+                """), new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .addTool("weather")
                 .build();
@@ -1161,7 +1161,7 @@ class McpSamplingTest {
     void rejectsRequestWithoutSamplingCapability() {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         McpSampling sampling = sampling(session(McpProtocolVersion.VERSION_2025_11_25, "{}"),
-                                        new McpStreamableHttpTransport(response));
+                                        new McpStreamableHttpTransport(response, false));
 
         McpSamplingException exception = assertThrows(McpSamplingException.class,
                                                        () -> sampling.request(McpSamplingRequest.builder().build()));
@@ -1176,7 +1176,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         McpSampling sampling = sampling(session(McpProtocolVersion.VERSION_2025_11_25, """
                 {"sampling": {}}
-                """), new McpStreamableHttpTransport(response));
+                """), new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .toolChoice(McpToolChoice.NONE)
                 .build();
@@ -1192,7 +1192,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         McpSampling sampling = sampling(session(McpProtocolVersion.VERSION_2025_11_25, """
                 {"sampling": {}}
-                """), new McpStreamableHttpTransport(response));
+                """), new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .addMessage(message(McpRole.ASSISTANT, McpSamplingToolUseContent.builder()
                         .id("call-1")
@@ -1212,7 +1212,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         McpSampling sampling = sampling(session(McpProtocolVersion.VERSION_2025_11_25, """
                 {"sampling": {}}
-                """), new McpStreamableHttpTransport(response));
+                """), new McpStreamableHttpTransport(response, false));
         McpSamplingMessage responseMessage = McpSamplingMessage.builder()
                 .role(McpRole.ASSISTANT)
                 .addContent(McpSamplingTextContent.create("Calling a tool"))
@@ -1248,7 +1248,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         McpSampling sampling = sampling(session(protocolVersion, """
                 {"sampling": {"tools": {}}}
-                """), new McpStreamableHttpTransport(response));
+                """), new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .addTool("weather")
                 .build();
@@ -1267,7 +1267,7 @@ class McpSamplingTest {
                 {"sampling": {}}
                 """);
         JsonRpcResponse response = mock(JsonRpcResponse.class);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .includeContext(includeContext)
                 .build();
@@ -1338,7 +1338,7 @@ class McpSamplingTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
-        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response));
+        McpSampling sampling = sampling(session, new McpStreamableHttpTransport(response, false));
         McpSamplingRequest request = McpSamplingRequest.builder()
                 .includeContext(includeContext)
                 .build();

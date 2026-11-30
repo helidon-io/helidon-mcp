@@ -90,7 +90,7 @@ class McpSessionTest {
                 """);
         McpElicitation elicitation = new McpFeatures(
                 session,
-                new McpStreamableHttpTransport(mock(JsonRpcResponse.class))).elicitation();
+                new McpStreamableHttpTransport(mock(JsonRpcResponse.class), false)).elicitation();
 
         assertThat(elicitation.enabled(), is(false));
         assertThat(elicitation.enabledUrl(), is(true));
@@ -103,7 +103,7 @@ class McpSessionTest {
                 """);
         McpElicitation elicitation = new McpFeatures(
                 session,
-                new McpStreamableHttpTransport(mock(JsonRpcResponse.class))).elicitation();
+                new McpStreamableHttpTransport(mock(JsonRpcResponse.class), false)).elicitation();
 
         assertThat(elicitation.enabled(), is(true));
         assertThat(elicitation.enabledUrl(), is(false));
@@ -306,7 +306,9 @@ class McpSessionTest {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
         McpTransport transport = mock(McpStreamableHttpTransport.class);
         JsonValue requestId = JsonObject.builder().set("id", 1).build().value("id").orElseThrow();
-        when(manager.create(request, response)).thenReturn(transport);
+        session.protocolVersion(McpProtocolVersion.VERSION_2025_11_25);
+        session.state(McpSession.State.INITIALIZED);
+        when(manager.createPrime(request, response)).thenReturn(transport);
         session.createTransport(requestId, request, response);
 
         McpFeatures features = session.createFeatures(requestId);

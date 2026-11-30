@@ -29,7 +29,6 @@ import static io.helidon.jsonrpc.core.JsonRpcError.INTERNAL_ERROR;
 
 final class McpStreamableHttpTransportManager implements McpTransportManager {
     static final HeaderName SESSION_ID_HEADER = HeaderNames.create("Mcp-Session-Id");
-    private static final HeaderName MCP_PROTOCOL_VERSION = HeaderNames.create("Mcp-Protocol-Version");
     private static final System.Logger LOGGER = System.getLogger(McpStreamableHttpTransportManager.class.getName());
     private final String sessionId;
     private final boolean stateless;
@@ -43,7 +42,12 @@ final class McpStreamableHttpTransportManager implements McpTransportManager {
 
     @Override
     public McpTransport create(JsonRpcRequest request, JsonRpcResponse response) {
-        return new McpStreamableHttpTransport(response);
+        return new McpStreamableHttpTransport(response, false);
+    }
+
+    @Override
+    public McpTransport createPrime(JsonRpcRequest request, JsonRpcResponse response) {
+        return new McpStreamableHttpTransport(response, true);
     }
 
     @Override
@@ -98,8 +102,8 @@ final class McpStreamableHttpTransportManager implements McpTransportManager {
      * @return          {@code true} if the version is not valid, {@code false} otherwise
      */
     private boolean isNotValidNegotiatedVersion(JsonRpcRequest req, McpSession session) {
-        if (req.headers().contains(MCP_PROTOCOL_VERSION)) {
-            String providedMcpVersion = req.headers().get(MCP_PROTOCOL_VERSION).get();
+        if (req.headers().contains(McpProtocolVersion.HEADER_NAME)) {
+            String providedMcpVersion = req.headers().get(McpProtocolVersion.HEADER_NAME).get();
             return !session.protocolVersion().text().equals(providedMcpVersion);
         }
         // for backward compatibility, we do not enforce this check
