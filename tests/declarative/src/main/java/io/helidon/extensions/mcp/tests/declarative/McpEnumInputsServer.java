@@ -80,6 +80,19 @@ class McpEnumInputsServer {
         return Arrays.stream(deployments).map(Deployment::name).collect(Collectors.joining(","));
     }
 
+    @Mcp.Tool("Report the supplied options")
+    String emptyOptions(EmptyOption option, EmptyOption[] options, List<ReservedOption> reserved) {
+        return (option == null ? "unspecified" : option.name()) + "," + Arrays.toString(options) + "," + reserved;
+    }
+
+    enum EmptyOption {
+    }
+
+    @JsonSchema.Schema
+    @JsonSchema.Title("Reserved option")
+    enum ReservedOption {
+    }
+
     enum HelidonFlavor {
         SE,
         MP;

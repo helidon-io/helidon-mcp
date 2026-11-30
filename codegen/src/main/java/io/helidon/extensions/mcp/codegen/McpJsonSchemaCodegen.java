@@ -129,15 +129,22 @@ class McpJsonSchemaCodegen {
                     .collect(Collectors.joining(", "));
             if (enumType.get().hasAnnotation(JSON_SCHEMA)) {
                 // Enum collection items use constant names and retain the declared schema metadata.
-                method.addContent(JsonObject.class)
-                        .addContent(".builder().setStrings(\"enum\", ")
-                        .addContent(List.class)
-                        .addContent(".of(").addContent(constants).addContent(")).from(")
+                method.addContent(JsonObject.class).addContent(".builder()");
+                if (!constants.isEmpty()) {
+                    method.addContent(".setStrings(\"enum\", ").addContent(List.class)
+                            .addContent(".of(").addContent(constants).addContent("))");
+                }
+                method.addContent(".from(")
                         .addContent(JsonParser.class).addContent(".create(");
                 addDeclaredSchema(method, typeName);
-                method.addContent(").readJsonObject()).set(\"type\", \"string\").build()");
+                method.addContent(").readJsonObject()).set(\"type\", \"string\")");
+                if (constants.isEmpty()) {
+                    method.addContent(".unset(\"enum\").set(\"not\", ").addContent(JsonObject.class).addContent(".empty())");
+                }
+                method.addContent(".build()");
             } else {
-                method.addContentLiteral("{" + description + "\"type\": \"string\", \"enum\": [" + constants + "]}");
+                String constraint = constants.isEmpty() ? "\"not\": {}" : "\"enum\": [" + constants + "]";
+                method.addContentLiteral("{" + description + "\"type\": \"string\", " + constraint + "}");
             }
         }
         method.addContentLine(");");

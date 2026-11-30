@@ -105,6 +105,33 @@ class McpEnumInputsTest {
     }
 
     @Test
+    void generatesSchemaForEnumsWithoutConstants() {
+        JsonObject expected = JsonParser.create("""
+                {"type":"object","properties":{
+                  "option":{"type":"string","not":{}},
+                  "options":{"type":"array","items":{"type":"string","not":{}}},
+                  "reserved":{"type":"array","items":{"$schema":"https://json-schema.org/draft/2020-12/schema",
+                                                      "title":"Reserved option","type":"string","not":{}}}
+                }}
+                """).readJsonObject();
+
+        JsonObject schema = schema("emptyOptions");
+
+        assertThat(schema, is(expected));
+    }
+
+    @Test
+    void acceptsOmittedEmptyEnumAndEmptyCollections() {
+        JsonObject input = JsonParser.create("""
+                {"options":[],"reserved":[]}
+                """).readJsonObject();
+
+        JsonObject result = call("emptyOptions", input);
+
+        assertThat(text(result), is("unspecified,[],[]"));
+    }
+
+    @Test
     void preservesExplicitEnumSchema() {
         JsonObject expected = JsonParser.create("""
                 {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","title":"Deployment environment"}
