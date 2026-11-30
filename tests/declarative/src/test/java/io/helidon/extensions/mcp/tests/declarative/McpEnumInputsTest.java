@@ -79,14 +79,15 @@ class McpEnumInputsTest {
         assertThat(schema, is(expected));
     }
 
-    @Test
-    void generatesSchemaForEnumList() {
+    @ParameterizedTest
+    @ValueSource(strings = {"flavors", "flavorCollection"})
+    void generatesSchemaForEnumCollection(String tool) {
         JsonObject expected = JsonParser.create("""
                 {"type":"object","properties":{"flavors":{"type":"array","description":"Helidon flavors",
                  "items":{"type":"string","enum":["SE","MP"]}}}}
                 """).readJsonObject();
 
-        JsonObject schema = schema("flavors");
+        JsonObject schema = schema(tool);
 
         assertThat(schema, is(expected));
     }
@@ -170,13 +171,14 @@ class McpEnumInputsTest {
         assertThat(text(result), is("MONDAY"));
     }
 
-    @Test
-    void bindsEnumList() {
+    @ParameterizedTest
+    @ValueSource(strings = {"flavors", "flavorCollection"})
+    void bindsEnumCollection(String tool) {
         JsonObject input = JsonParser.create("""
                 {"flavors":["MP","SE"]}
                 """).readJsonObject();
 
-        JsonObject result = call("flavors", input);
+        JsonObject result = call(tool, input);
 
         assertThat(text(result), is("MP,SE"));
     }
@@ -192,11 +194,12 @@ class McpEnumInputsTest {
         assertThat(text(result), is(""));
     }
 
-    @Test
-    void preservesMissingEnumListFallback() {
+    @ParameterizedTest
+    @ValueSource(strings = {"flavors", "flavorCollection"})
+    void preservesMissingEnumCollectionFallback(String tool) {
         JsonObject input = JsonObject.empty();
 
-        JsonObject result = call("flavors", input);
+        JsonObject result = call(tool, input);
 
         assertThat(text(result), is(""));
     }

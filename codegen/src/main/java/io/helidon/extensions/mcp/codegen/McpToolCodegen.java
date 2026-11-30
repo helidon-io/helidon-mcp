@@ -38,6 +38,7 @@ import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.createClassName;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.getDescription;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.getElementsWithAnnotation;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isBoolean;
+import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isCollection;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isIgnoredSchemaElement;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isList;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isMcpType;
@@ -182,7 +183,7 @@ class McpToolCodegen {
             String argumentName = userVariableName(param);
             parameters.add(argumentName);
             TypeName type = param.typeName();
-            TypeName itemType = isList(type) ? type.typeArguments().getFirst() : type.componentType().orElse(type);
+            TypeName itemType = isCollection(type) ? type.typeArguments().getFirst() : type.componentType().orElse(type);
             var enumType = context.typeInfo(itemType).filter(info -> info.kind() == ElementKind.ENUM);
             if (enumType.isPresent()) {
                 addEnumArgument(builder, param, argumentName, enumType.get());
@@ -266,12 +267,12 @@ class McpToolCodegen {
                                         String argumentName,
                                         TypeInfo enumType) {
         TypeName type = param.typeName();
-        boolean list = isList(type);
+        boolean collection = isCollection(type);
         builder.addContent(type).addContent(" ").addContent(argumentName).addContentLine(";")
                 .addContentLine("try {")
                 .increaseContentPadding()
                 .addContent(argumentName).addContent(" = request.arguments().get(").addContentLiteral(param.elementName());
-        if (type.array() || list) {
+        if (type.array() || collection) {
             builder.addContent(").asEnumList(");
         } else if (enumType.hasAnnotation(JSON_SCHEMA)) {
             builder.addContent(").as(");
@@ -284,7 +285,7 @@ class McpToolCodegen {
         }
         if (param.hasAnnotation(MCP_REQUIRED)) {
             builder.addContentLine(".orElseThrow(() -> new IllegalArgumentException(\"Value is required\"));");
-        } else if (list) {
+        } else if (collection) {
             builder.addContent(".orElseGet(").addContent(List.class).addContentLine("::of);");
         } else {
             builder.addContentLine(".orElse(null);");

@@ -16,7 +16,6 @@
 
 package io.helidon.extensions.mcp.codegen;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -31,6 +30,7 @@ import io.helidon.json.JsonParser;
 import io.helidon.json.JsonString;
 
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.getDescription;
+import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isCollection;
 import static io.helidon.extensions.mcp.codegen.McpTypes.JSON_SCHEMA;
 import static io.helidon.extensions.mcp.codegen.McpTypes.JSON_SCHEMA_PROVIDER;
 import static io.helidon.extensions.mcp.codegen.McpTypes.QUALIFIER;
@@ -43,7 +43,6 @@ import static io.helidon.extensions.mcp.codegen.McpTypes.SERVICES;
  */
 class McpJsonSchemaCodegen {
     private static final TypeName GENERATOR = TypeName.create(McpCodegen.class);
-    private static final TypeName COLLECTION = TypeName.create(Collection.class);
 
     private McpJsonSchemaCodegen() {
     }
@@ -153,11 +152,6 @@ class McpJsonSchemaCodegen {
                 .addContent(".createNamed(")
                 .addContent(typeName.genericTypeName())
                 .addContent(".class.getCanonicalName())).jsonSchema()");
-    }
-
-    private static boolean isCollection(TypeName typeName) {
-        return TypeNames.LIST.equals(typeName)
-                || COLLECTION.equals(typeName);
     }
 
     private static boolean isPrimitiveJsonSchemaType(TypeName typeName) {

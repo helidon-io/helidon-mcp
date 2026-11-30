@@ -106,6 +106,10 @@ class McpCodegenUtil {
         return type.equals(TypeNames.LIST) && type.typeArguments().size() == 1;
     }
 
+    static boolean isCollection(TypeName type) {
+        return TypeNames.LIST.equals(type) || TypeNames.COLLECTION.equals(type);
+    }
+
     /**
      * Create a class name from the provided element and suffix.
      * The first character is change to upper case.

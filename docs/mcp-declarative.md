@@ -142,9 +142,8 @@ Define a tool by annotating a method with `@Mcp.Tool`. Method names become tool 
 Helidon generates [JSON Schema](https://json-schema.org/specification) descriptions for primitive types and Java enums.
 For an unannotated scalar enum, clients send a Java constant name such as `"SE"`, even when its `toString()` returns
 `"Helidon SE"`. For a scalar enum with `@JsonSchema.Schema`, clients send the value described by the declared schema,
-and Helidon JSON binding deserializes it. For `List<Flavor>` or `Flavor[]`, clients send
-an array of constant names such as `["SE", "MP"]`. An explicit `@JsonSchema.Schema` on the enum also applies to array
-and list items.
+and Helidon JSON binding deserializes it. For `Collection<Flavor>`, `List<Flavor>`, or `Flavor[]`, clients send
+an array of constant names such as `["SE", "MP"]`. An explicit `@JsonSchema.Schema` on the enum also applies to the items.
 
 Tools are automatically registered when defined within a server class. You can inject `McpToolRequest` as a
 parameter to your tool method. It extends `McpRequest` and provides access to the `McpTool` instance via the `tool()` method.
