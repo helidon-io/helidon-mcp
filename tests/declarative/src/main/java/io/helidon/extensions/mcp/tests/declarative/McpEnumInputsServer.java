@@ -17,6 +17,7 @@ package io.helidon.extensions.mcp.tests.declarative;
 
 import java.time.DayOfWeek;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -57,6 +58,11 @@ class McpEnumInputsServer {
                 : Arrays.stream(flavors)
                         .map(flavor -> flavor == null ? "unspecified" : flavor.name())
                         .collect(Collectors.joining(","));
+    }
+
+    @Mcp.Tool("Select a collection of Helidon flavors")
+    String flavorCollection(@Mcp.Description("Helidon flavors") Collection<HelidonFlavor> flavors) {
+        return flavors.stream().map(HelidonFlavor::name).collect(Collectors.joining(","));
     }
 
     @Mcp.Tool("Select a deployment environment")
