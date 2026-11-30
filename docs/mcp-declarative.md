@@ -145,6 +145,17 @@ For an unannotated scalar enum, clients send a Java constant name such as `"SE"`
 and Helidon JSON binding deserializes it. For `Collection<Flavor>`, `List<Flavor>`, or `Flavor[]`, clients send
 an array of constant names such as `["SE", "MP"]`. An explicit `@JsonSchema.Schema` on the enum also applies to the items.
 
+The value a tool receives for an unset optional enum depends on how the client sends the argument.
+
+| Optional parameter | Property omitted | Explicit JSON `null` |
+| --- | --- | --- |
+| Unannotated scalar enum | Java `null` | Tool error |
+| Scalar enum with `@JsonSchema.Schema` | Java `null` | Java `null` |
+| Enum array | Java `null` | Tool error |
+| `List` or `Collection` of enums | Empty list | Tool error |
+
+For any enum parameter marked `@Mcp.Required`, both omission and explicit JSON `null` produce a tool error.
+
 Tools are automatically registered when defined within a server class. You can inject `McpToolRequest` as a
 parameter to your tool method. It extends `McpRequest` and provides access to the `McpTool` instance via the `tool()` method.
 
