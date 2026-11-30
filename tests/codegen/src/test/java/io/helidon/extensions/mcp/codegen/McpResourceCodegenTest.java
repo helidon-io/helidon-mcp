@@ -31,8 +31,10 @@ import io.helidon.codegen.apt.AptProcessor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.is;
 
 class McpResourceCodegenTest {
     @Test
@@ -57,12 +59,13 @@ class McpResourceCodegenTest {
                                         null, files.getJavaFileObjects(file));
             task.setProcessors(List.of(new AptProcessor()));
 
-            assertFalse(task.call(), "Expected compilation to reject documentID");
+            assertThat("Expected compilation to reject documentID", task.call(), is(false));
         }
-        assertTrue(diagnostics.getDiagnostics().stream()
-                           .anyMatch(d -> d.getKind() == Diagnostic.Kind.ERROR
-                                   && d.getLineNumber() == 7
-                                   && d.getMessage(Locale.ROOT).contains("Unknown template variable 'documentID'")),
-                   diagnostics.getDiagnostics()::toString);
+        List<String> errorsOnParameter = diagnostics.getDiagnostics().stream()
+                .filter(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR && diagnostic.getLineNumber() == 7)
+                .map(diagnostic -> diagnostic.getMessage(Locale.ROOT))
+                .toList();
+        assertThat(diagnostics.getDiagnostics().toString(), errorsOnParameter,
+                   hasItem(containsString("Unknown template variable 'documentID'")));
     }
 }
