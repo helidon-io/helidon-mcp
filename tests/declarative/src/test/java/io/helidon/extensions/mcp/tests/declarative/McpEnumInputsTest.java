@@ -128,6 +128,18 @@ class McpEnumInputsTest {
                   () -> assertThat(text(result), is("PRODUCTION")));
     }
 
+    @Test
+    void preservesNullFallbackForEnumWithDeclaredSchema() {
+        JsonObject input = JsonParser.create("""
+                {"deployment":null}
+                """).readJsonObject();
+
+        JsonObject result = call("deployment", input);
+
+        assertAll(() -> assertThat(result.booleanValue("isError").orElse(false), is(false)),
+                  () -> assertThat(text(result), is("unspecified")));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"deploymentList", "deploymentArray"})
     void preservesExplicitEnumItemSchema(String tool) {

@@ -67,7 +67,7 @@ class McpEnumInputsServer {
 
     @Mcp.Tool("Select a deployment environment")
     String deployment(Deployment deployment) {
-        return deployment.name();
+        return deployment == null ? "unspecified" : deployment.name();
     }
 
     @Mcp.Tool("Select deployment environments")
