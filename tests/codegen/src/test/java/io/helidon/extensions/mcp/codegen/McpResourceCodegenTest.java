@@ -15,57 +15,59 @@
  */
 package io.helidon.extensions.mcp.codegen;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 
-import javax.tools.Diagnostic;
-import javax.tools.DiagnosticCollector;
-import javax.tools.JavaFileObject;
-import javax.tools.ToolProvider;
-
-import io.helidon.codegen.apt.AptProcessor;
+import io.helidon.codegen.CodegenException;
+import io.helidon.codegen.classmodel.ClassModel;
+import io.helidon.common.types.Annotation;
+import io.helidon.common.types.ElementKind;
+import io.helidon.common.types.TypeInfo;
+import io.helidon.common.types.TypeName;
+import io.helidon.common.types.TypeNames;
+import io.helidon.common.types.TypedElementInfo;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
+import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_RESOURCE;
+import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_TEMPLATE_PARAM;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.sameInstance;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class McpResourceCodegenTest {
     @Test
-    void reportsUnknownTemplateParamOnParameter(@TempDir Path directory) throws IOException {
-        String source = """
-                package example;
-                import io.helidon.extensions.mcp.server.Mcp;
-                @Mcp.Server
-                class Documents {
-                    @Mcp.Resource(uri = "docs://{documentId}", mediaType = "text/plain", description = "Document ID")
-                    String document(
-                            @Mcp.TemplateParam("documentID") String id) {
-                        return id;
-                    }
-                }
-                """;
-        Path file = Files.writeString(directory.resolve("Documents.java"), source);
-        var compiler = ToolProvider.getSystemJavaCompiler();
-        var diagnostics = new DiagnosticCollector<JavaFileObject>();
-        try (var files = compiler.getStandardFileManager(diagnostics, Locale.ROOT, null)) {
-            var task = compiler.getTask(null, files, diagnostics, List.of("-proc:only", "-d", directory.toString()),
-                                        null, files.getJavaFileObjects(file));
-            task.setProcessors(List.of(new AptProcessor()));
+    void reportsUnknownTemplateParamOnParameter() {
+        String uri = "docs://{documentId}";
+        var parameterOrigin = new Object();
+        var parameter = TypedElementInfo.builder()
+                .kind(ElementKind.PARAMETER)
+                .elementName("id")
+                .typeName(TypeNames.STRING)
+                .addAnnotation(Annotation.create(MCP_TEMPLATE_PARAM, "documentID"))
+                .originatingElement(parameterOrigin)
+                .build();
+        var resource = TypedElementInfo.builder()
+                .kind(ElementKind.METHOD)
+                .elementName("document")
+                .typeName(TypeNames.STRING)
+                .addAnnotation(Annotation.create(MCP_RESOURCE, Map.of("uri", uri,
+                                                                      "mediaType", "text/plain",
+                                                                      "description", "Document ID")))
+                .addParameterArgument(parameter)
+                .build();
+        var server = TypeInfo.builder()
+                .kind(ElementKind.CLASS)
+                .typeName(TypeName.create("example.Documents"))
+                .addElementInfo(resource)
+                .build();
+        var generator = new McpResourceCodegen(new McpRecorder());
 
-            assertThat("Expected compilation to reject documentID", task.call(), is(false));
-        }
-        List<String> errorsOnParameter = diagnostics.getDiagnostics().stream()
-                .filter(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR && diagnostic.getLineNumber() == 7)
-                .map(diagnostic -> diagnostic.getMessage(Locale.ROOT))
-                .toList();
-        assertThat(diagnostics.getDiagnostics().toString(), errorsOnParameter,
-                   hasItem(containsString("Unknown template variable 'documentID'")));
+        var error = assertThrows(CodegenException.class, () -> generator.generate(ClassModel.builder(), server));
+
+        assertAll(
+                () -> assertThat(error.getMessage(), is("Unknown template variable 'documentID' in URI " + uri)),
+                () -> assertThat(error.originatingElement().orElseThrow(), sameInstance(parameterOrigin)));
     }
 }
