@@ -44,6 +44,7 @@ import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isMcpType;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isNumber;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.userVariableName;
 import static io.helidon.extensions.mcp.codegen.McpJsonSchemaCodegen.addSchemaMethodBody;
+import static io.helidon.extensions.mcp.codegen.McpTypes.JSON_SCHEMA;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_DESCRIPTION;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_NAME;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_REQUIRED;
@@ -182,8 +183,9 @@ class McpToolCodegen {
             parameters.add(argumentName);
             TypeName type = param.typeName();
             TypeName itemType = isList(type) ? type.typeArguments().getFirst() : type.componentType().orElse(type);
-            if (context.typeInfo(itemType).filter(info -> info.kind() == ElementKind.ENUM).isPresent()) {
-                addEnumArgument(builder, param, argumentName, itemType);
+            var enumType = context.typeInfo(itemType).filter(info -> info.kind() == ElementKind.ENUM);
+            if (enumType.isPresent()) {
+                addEnumArgument(builder, param, argumentName, enumType.get());
                 continue;
             }
             if (TypeNames.STRING.equals(param.typeName())) {
@@ -262,15 +264,21 @@ class McpToolCodegen {
     private static void addEnumArgument(Method.Builder builder,
                                         TypedElementInfo param,
                                         String argumentName,
-                                        TypeName enumType) {
+                                        TypeInfo enumType) {
         TypeName type = param.typeName();
         boolean list = isList(type);
         builder.addContent(type).addContent(" ").addContent(argumentName).addContentLine(";")
                 .addContentLine("try {")
                 .increaseContentPadding()
-                .addContent(argumentName).addContent(" = request.arguments().get(").addContentLiteral(param.elementName())
-                .addContent(type.array() || list ? ").asEnumList(" : ").asEnum(")
-                .addContent(enumType).addContent(".class)");
+                .addContent(argumentName).addContent(" = request.arguments().get(").addContentLiteral(param.elementName());
+        if (type.array() || list) {
+            builder.addContent(").asEnumList(");
+        } else if (enumType.hasAnnotation(JSON_SCHEMA)) {
+            builder.addContent(").as(");
+        } else {
+            builder.addContent(").asEnum(");
+        }
+        builder.addContent(enumType.typeName()).addContent(".class)");
         if (type.array()) {
             builder.addContent(".map(items -> items.toArray(").addContent(type).addContent("::new))");
         }

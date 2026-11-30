@@ -105,26 +105,38 @@ class McpEnumInputsTest {
 
     @Test
     void preservesExplicitEnumSchema() {
-        JsonObject schema = schema("deployment");
+        JsonObject expected = JsonParser.create("""
+                {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","title":"Deployment environment"}
+                """).readJsonObject();
 
-        JsonObject deployment = schema.objectValue("properties").orElseThrow().objectValue("deployment").orElseThrow();
+        JsonObject deployment = schema("deployment").objectValue("properties").orElseThrow()
+                .objectValue("deployment").orElseThrow();
 
-        assertAll(() -> assertThat(deployment.stringValue("title").orElseThrow(), is("Deployment environment")),
-                  () -> assertThat(deployment.stringValue("type").orElseThrow(), is("string")),
-                  () -> assertThat(deployment.arrayValue("enum").orElseThrow(),
-                                   is(JsonArray.createStrings(List.of("DEVELOPMENT", "PRODUCTION")))));
+        assertThat(deployment, is(expected));
+    }
+
+    @Test
+    void bindsExplicitEnumUsingRegisteredDeserializer() {
+        JsonObject input = JsonParser.create("""
+                {"deployment":{"environment":"PRODUCTION"}}
+                """).readJsonObject();
+
+        JsonObject result = call("deployment", input);
+
+        assertAll(() -> assertThat(result.booleanValue("isError").orElse(false), is(false)),
+                  () -> assertThat(text(result), is("PRODUCTION")));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"deploymentList", "deploymentArray"})
     void preservesExplicitEnumItemSchema(String tool) {
-        JsonObject expected = schema("deployment").objectValue("properties").orElseThrow()
-                .objectValue("deployment").orElseThrow();
-
         JsonObject items = schema(tool).objectValue("properties").orElseThrow()
                 .objectValue("deployments").orElseThrow().objectValue("items").orElseThrow();
 
-        assertThat(items, is(expected));
+        assertAll(() -> assertThat(items.stringValue("title").orElseThrow(), is("Deployment environment")),
+                  () -> assertThat(items.stringValue("type").orElseThrow(), is("string")),
+                  () -> assertThat(items.arrayValue("enum").orElseThrow(),
+                                   is(JsonArray.createStrings(List.of("DEVELOPMENT", "PRODUCTION")))));
     }
 
     @Test

@@ -140,8 +140,9 @@ The same repeatable `@Mcp.Icon` annotations configure icons for both resources a
 `Tools` enable models to interact with external systems, such as querying databases, calling APIs, or performing computations.
 Define a tool by annotating a method with `@Mcp.Tool`. Method names become tool names unless overridden with `@Mcp.Name`.
 Helidon generates [JSON Schema](https://json-schema.org/specification) descriptions for primitive types and Java enums.
-An enum needs no annotation. For a scalar enum, clients send a Java constant
-name such as `"SE"`, even when its `toString()` returns `"Helidon SE"`. For `List<Flavor>` or `Flavor[]`, clients send
+For an unannotated scalar enum, clients send a Java constant name such as `"SE"`, even when its `toString()` returns
+`"Helidon SE"`. For a scalar enum with `@JsonSchema.Schema`, clients send the value described by the declared schema,
+and Helidon JSON binding deserializes it. For `List<Flavor>` or `Flavor[]`, clients send
 an array of constant names such as `["SE", "MP"]`. An explicit `@JsonSchema.Schema` on the enum also applies to array
 and list items.
 

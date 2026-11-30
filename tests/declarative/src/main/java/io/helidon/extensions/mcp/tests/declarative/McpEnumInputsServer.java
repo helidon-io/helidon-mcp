@@ -20,8 +20,12 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import io.helidon.common.GenericType;
 import io.helidon.extensions.mcp.server.Mcp;
+import io.helidon.json.JsonParser;
+import io.helidon.json.binding.JsonDeserializer;
 import io.helidon.json.schema.JsonSchema;
+import io.helidon.service.registry.Service;
 
 @Mcp.Server
 @Mcp.Path("/enum-inputs")
@@ -85,5 +89,18 @@ class McpEnumInputsServer {
     enum Deployment {
         DEVELOPMENT,
         PRODUCTION
+    }
+
+    @Service.Singleton
+    static class DeploymentDeserializer implements JsonDeserializer<Deployment> {
+        @Override
+        public GenericType<Deployment> type() {
+            return GenericType.create(Deployment.class);
+        }
+
+        @Override
+        public Deployment deserialize(JsonParser parser) {
+            return Deployment.valueOf(parser.readJsonObject().stringValue("environment").orElseThrow());
+        }
     }
 }
