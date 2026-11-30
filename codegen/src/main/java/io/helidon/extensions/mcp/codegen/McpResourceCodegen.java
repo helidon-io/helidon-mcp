@@ -17,6 +17,7 @@ package io.helidon.extensions.mcp.codegen;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import io.helidon.codegen.CodegenException;
 import io.helidon.codegen.classmodel.ClassModel;
@@ -53,6 +54,7 @@ import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_UNSUBSCRIBE_REQUEST
 import static io.helidon.extensions.mcp.codegen.McpTypes.URI_PATH;
 
 class McpResourceCodegen {
+    private static final Pattern TEMPLATE_VARIABLE = Pattern.compile("\\{(\\w+(?:\\.\\w+)*)}");
     private static final List<String> SUPPORTED_TYPES = List.of("String", "McpResourceResult");
     private final McpRecorder recorder;
 
@@ -175,7 +177,13 @@ class McpResourceCodegen {
                 .returnType(returned -> returned.type(MCP_RESOURCE_RESULT))
                 .addParameter(parameter -> parameter.type(MCP_RESOURCE_REQUEST).name("request"));
 
+        List<String> templateVariables = TEMPLATE_VARIABLE.matcher(uri).results().map(match -> match.group(1)).toList();
         for (TypedElementInfo parameter : element.parameterArguments()) {
+            var alias = parameter.findAnnotation(MCP_TEMPLATE_PARAM).flatMap(Annotation::value);
+            if (alias.isPresent() && !templateVariables.contains(alias.get())) {
+                throw new CodegenException("Unknown template variable '" + alias.get() + "' in URI " + uri,
+                                           parameter.originatingElementValue());
+            }
             if (isMcpType(parameters, parameter)) {
                 continue;
             }
@@ -185,9 +193,6 @@ class McpResourceCodegen {
             }
             if (isResourceTemplate(uri)) {
                 if (TypeNames.STRING.equals(parameter.typeName())) {
-                    String variableName = parameter.findAnnotation(MCP_TEMPLATE_PARAM)
-                            .flatMap(Annotation::value)
-                            .orElse(parameter.elementName());
                     String argumentName = userVariableName(parameter);
                     parameters.add(argumentName);
                     builder.addContent("String ")
@@ -195,7 +200,7 @@ class McpResourceCodegen {
                             .addContent(" = ")
                             .addContent(URI_PATH)
                             .addContent(".create(request.parameters().get(")
-                            .addContentLiteral(variableName)
+                            .addContentLiteral(alias.orElse(parameter.elementName()))
                             .addContentLine(").asString().orElse(\"\")).path();");
                     continue;
                 }

@@ -398,7 +398,8 @@ public final class Mcp {
     @Retention(RUNTIME)
     public @interface TemplateParam {
         /**
-         * Name of the URI template variable, without the surrounding braces.
+         * Name of a variable declared in the resource URI template, without the surrounding braces.
+         * Annotation processing reports an error if the template does not declare this name.
          *
          * @return template variable name
          */
