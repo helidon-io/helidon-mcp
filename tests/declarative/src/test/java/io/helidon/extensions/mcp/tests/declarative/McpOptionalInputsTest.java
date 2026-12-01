@@ -532,6 +532,10 @@ class McpOptionalInputsTest {
         assertThat(text(result), is("first|second,third"));
     }
 
+    private static String text(JsonObject result) {
+        return result.arrayValue("content").orElseThrow().get(0).orElseThrow().asObject().stringValue("text").orElseThrow();
+    }
+
     private JsonSchemaValidator.ValidationResponse validate(String tool, String arguments) {
         Map<String, Object> inputSchema = JsonMapper.shared()
                 .readValue(schema(tool).toString(), new TypeReference<Map<String, Object>>() { });
@@ -560,9 +564,5 @@ class McpOptionalInputsTest {
 
     private JsonRpcClient client(String path) {
         return JsonRpcClient.create(config -> config.baseUri("http://localhost:" + port + path));
-    }
-
-    private static String text(JsonObject result) {
-        return result.arrayValue("content").orElseThrow().get(0).orElseThrow().asObject().stringValue("text").orElseThrow();
     }
 }

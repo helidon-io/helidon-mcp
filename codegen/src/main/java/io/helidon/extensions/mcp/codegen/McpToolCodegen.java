@@ -89,6 +89,56 @@ class McpToolCodegen {
         });
     }
 
+    private static TypeName optionalValueType(TypedElementInfo parameter) {
+        List<TypeName> typeArguments = parameter.typeName().typeArguments();
+        if (typeArguments.size() != 1) {
+            throw new CodegenException("Optional tool parameter '" + parameter.elementName() + "' must declare a value type");
+        }
+        return typeArguments.getFirst();
+    }
+
+    private static void addOptionalParameter(Method.Builder builder, TypedElementInfo parameter, String argumentName) {
+        TypeName valueType = optionalValueType(parameter);
+        builder.addContent("var ")
+                .addContent(argumentName)
+                .addContent(" = request.arguments().get(")
+                .addContentLiteral(parameter.elementName())
+                .addContent(").as(");
+        if (valueType.typeArguments().isEmpty()) {
+            builder.addContent(valueType)
+                    .addContent(".class");
+        } else {
+            builder.addContent("new ")
+                    .addContent(TypeNames.GENERIC_TYPE)
+                    .addContent("<")
+                    .addContent(valueType)
+                    .addContent(">() { }");
+        }
+        builder.addContentLine(").asOptional();");
+    }
+
+    private static String numberAccessor(TypeName typeName) {
+        if (TypeNames.PRIMITIVE_INT.equals(typeName)) {
+            return TypeNames.BOXED_INT.className();
+        }
+        if (TypeNames.PRIMITIVE_BYTE.equals(typeName)) {
+            return TypeNames.BOXED_BYTE.className();
+        }
+        if (TypeNames.PRIMITIVE_SHORT.equals(typeName)) {
+            return TypeNames.BOXED_SHORT.className();
+        }
+        if (TypeNames.PRIMITIVE_LONG.equals(typeName)) {
+            return TypeNames.BOXED_LONG.className();
+        }
+        if (TypeNames.PRIMITIVE_FLOAT.equals(typeName)) {
+            return TypeNames.BOXED_FLOAT.className();
+        }
+        if (TypeNames.PRIMITIVE_DOUBLE.equals(typeName)) {
+            return TypeNames.BOXED_DOUBLE.className();
+        }
+        return typeName.className();
+    }
+
     private void addToolOutputSchema(Method.Builder builder, TypedElementInfo element) {
         Optional<Annotation> schema = element.findAnnotation(MCP_TOOL_OUTPUT_SCHEMA);
         Optional<Annotation> textSchema = element.findAnnotation(MCP_TOOL_OUTPUT_SCHEMA_TEXT);
@@ -261,56 +311,6 @@ class McpToolCodegen {
         }
         throw new CodegenException(String.format("Method %s must return one the following return type: %s",
                                                  element.elementName(), MCP_TOOL_RESULT));
-    }
-
-    private static TypeName optionalValueType(TypedElementInfo parameter) {
-        List<TypeName> typeArguments = parameter.typeName().typeArguments();
-        if (typeArguments.size() != 1) {
-            throw new CodegenException("Optional tool parameter '" + parameter.elementName() + "' must declare a value type");
-        }
-        return typeArguments.getFirst();
-    }
-
-    private static void addOptionalParameter(Method.Builder builder, TypedElementInfo parameter, String argumentName) {
-        TypeName valueType = optionalValueType(parameter);
-        builder.addContent("var ")
-                .addContent(argumentName)
-                .addContent(" = request.arguments().get(")
-                .addContentLiteral(parameter.elementName())
-                .addContent(").as(");
-        if (valueType.typeArguments().isEmpty()) {
-            builder.addContent(valueType)
-                    .addContent(".class");
-        } else {
-            builder.addContent("new ")
-                    .addContent(TypeNames.GENERIC_TYPE)
-                    .addContent("<")
-                    .addContent(valueType)
-                    .addContent(">() { }");
-        }
-        builder.addContentLine(").asOptional();");
-    }
-
-    private static String numberAccessor(TypeName typeName) {
-        if (TypeNames.PRIMITIVE_INT.equals(typeName)) {
-            return TypeNames.BOXED_INT.className();
-        }
-        if (TypeNames.PRIMITIVE_BYTE.equals(typeName)) {
-            return TypeNames.BOXED_BYTE.className();
-        }
-        if (TypeNames.PRIMITIVE_SHORT.equals(typeName)) {
-            return TypeNames.BOXED_SHORT.className();
-        }
-        if (TypeNames.PRIMITIVE_LONG.equals(typeName)) {
-            return TypeNames.BOXED_LONG.className();
-        }
-        if (TypeNames.PRIMITIVE_FLOAT.equals(typeName)) {
-            return TypeNames.BOXED_FLOAT.className();
-        }
-        if (TypeNames.PRIMITIVE_DOUBLE.equals(typeName)) {
-            return TypeNames.BOXED_DOUBLE.className();
-        }
-        return typeName.className();
     }
 
     private void addToolNameMethod(Method.Builder builder, TypedElementInfo element) {
