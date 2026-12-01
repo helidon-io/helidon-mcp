@@ -34,6 +34,7 @@ import io.modelcontextprotocol.json.schema.JsonSchemaValidator;
 import io.modelcontextprotocol.json.schema.jackson3.DefaultJsonSchemaValidator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
@@ -268,12 +269,25 @@ class McpOptionalInputsTest {
         assertThat(text(result), is("1|2|3|4.5|6.5"));
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "small,-129,false", "small,-128,true", "small,127,true", "small,128,false",
+            "medium,-32769,false", "medium,-32768,true", "medium,32767,true", "medium,32768,false",
+            "large,-9223372036854775809,false", "large,-9223372036854775808,true",
+            "large,9223372036854775807,true", "large,9223372036854775808,false"
+    })
+    void validatesOptionalIntegerRanges(String name, String value, boolean valid) {
+        var validation = validate("numbers", "{\"" + name + "\":" + value + "}");
+
+        assertThat(validation.errorMessage(), validation.valid(), is(valid));
+    }
+
     @Test
     void generatesSchemasForWrappedTypes() {
         JsonObject expected = JsonParser.create("""
                 {"type":"object","properties":{"id":{"type":"string"},
                 "title":{"description":"New title","anyOf":[{"type":"string"},{"type":"null"}]},
-                "limit":{"anyOf":[{"type":"integer"},{"type":"null"}]},
+                "limit":{"anyOf":[{"type":"integer","minimum":-2147483648,"maximum":2147483647},{"type":"null"}]},
                 "enabled":{"anyOf":[{"type":"boolean"},{"type":"null"}]}},"required":["id"]}
                 """).readJsonObject();
 
