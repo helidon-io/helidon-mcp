@@ -17,8 +17,10 @@
 package io.helidon.extensions.mcp.codegen;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import io.helidon.codegen.CodegenContext;
@@ -46,6 +48,8 @@ class McpJsonSchemaCodegen {
     private final CodegenContext context;
     private final InnerClass.Builder tool;
     private final Map<TypeName, String> providerFields = new HashMap<>();
+    private final Set<TypeName> scalarInputs = new HashSet<>();
+    private final Set<TypeName> embeddedEnumTypes = new HashSet<>();
 
     McpJsonSchemaCodegen(CodegenContext context, InnerClass.Builder tool) {
         this.context = context;
@@ -53,6 +57,10 @@ class McpJsonSchemaCodegen {
     }
 
     void addSchemaMethodBody(Method.Builder method, List<TypedElementInfo> fields, List<String> required) {
+        fields.stream()
+                .map(TypedElementInfo::typeName)
+                .filter(type -> !type.array() && !isCollection(type))
+                .forEach(scalarInputs::add);
         method.addContentLine("var builder = new StringBuilder();");
         method.addContentLine("builder.append(\"{\");");
         method.addContentLine("builder.append(\"\\\"type\\\": \\\"object\\\", \\\"properties\\\": {\");");
@@ -128,6 +136,14 @@ class McpJsonSchemaCodegen {
                 || TypeNames.PRIMITIVE_SHORT.equals(type);
     }
 
+    private static void addStringItemKeywords(Method.Builder method) {
+        method.addContent("for (var key : ").addContent(List.class)
+                .addContentLine(".of(\"title\", \"description\", \"deprecated\", \"readOnly\", \"writeOnly\",")
+                .addContentLine("        \"minLength\", \"maxLength\", \"pattern\", \"format\")) {")
+                .addContentLine("declared.value(key).ifPresent(value -> item.set(key, value));")
+                .addContentLine("}");
+    }
+
     private void addPropertySchema(Method.Builder method, TypedElementInfo element) {
         TypeName typeName = element.typeName();
         String description = getDescription(element)
@@ -160,6 +176,13 @@ class McpJsonSchemaCodegen {
         var enumType = context.typeInfo(typeName).filter(type -> type.kind() == ElementKind.ENUM);
         if (enumType.isEmpty() || (!arrayItem && enumType.get().hasAnnotation(JSON_SCHEMA))) {
             addNestedSchema(method, typeName);
+            if (enumType.isPresent() && !embeddedEnumTypes.add(typeName)) {
+                method.addContent("if (schema instanceof ").addContent(JsonObject.class)
+                        .addContentLine(" object && object.containsKey(\"$id\")) {")
+                        .addContent("schema = ").addContent(JsonObject.class)
+                        .addContentLine(".builder().set(\"$ref\", object.stringValue(\"$id\").orElseThrow()).build();")
+                        .addContentLine("}");
+            }
             method.addContentLine("builder.append(schema);")
                     .addContentLine("}");
         } else {
@@ -168,17 +191,17 @@ class McpJsonSchemaCodegen {
                     .map(item -> "\"" + item.elementName() + "\"")
                     .collect(Collectors.joining(", "));
             if (enumType.get().hasAnnotation(JSON_SCHEMA)) {
-                // Enum collection items use constant names and retain the declared schema metadata.
                 addNestedSchema(method, typeName);
-                method.addContent("builder.append(").addContent(JsonObject.class)
-                        .addContent(".builder().from(schema.asObject()).set(\"type\", \"string\")");
+                addEnumItemBuilder(method, typeName);
+                method.addContent("item.set(\"type\", \"string\")");
                 if (!constants.isEmpty()) {
                     method.addContent(".setStrings(\"enum\", ").addContent(List.class)
                             .addContent(".of(").addContent(constants).addContent("))");
                 } else {
                     method.addContent(".unset(\"enum\").set(\"not\", ").addContent(JsonObject.class).addContent(".empty())");
                 }
-                method.addContentLine(".build());")
+                method.addContentLine(";")
+                        .addContentLine("builder.append(item.build());")
                         .addContentLine("}");
             } else {
                 String constraint = constants.isEmpty() ? "\"not\": {}" : "\"enum\": [" + constants + "]";
@@ -186,6 +209,28 @@ class McpJsonSchemaCodegen {
                         .addContentLiteral("{" + description + "\"type\": \"string\", " + constraint + "}")
                         .addContentLine(");");
             }
+        }
+    }
+
+    private void addEnumItemBuilder(Method.Builder method, TypeName typeName) {
+        method.addContent("var item = ").addContent(JsonObject.class)
+                .addContentLine(".builder();");
+        if (scalarInputs.contains(typeName)) {
+            // Mixed tools bind scalar values through the provider and collection items by Java constant name.
+            method.addContent("if (schema instanceof ").addContent(JsonObject.class).addContentLine(" declared) {");
+            addStringItemKeywords(method);
+            method.addContentLine("}");
+        } else if (embeddedEnumTypes.add(typeName)) {
+            method.addContentLine("item.from(schema.asObject());");
+        } else {
+            // The first collection item owns the provider's resource ID.
+            method.addContentLine("var declared = schema.asObject();")
+                    .addContentLine("if (declared.containsKey(\"$id\")) {")
+                    .addContentLine("item.set(\"$ref\", declared.stringValue(\"$id\").orElseThrow());");
+            addStringItemKeywords(method);
+            method.addContent("}").addContentLine(" else {")
+                    .addContentLine("item.from(declared);")
+                    .addContentLine("}");
         }
     }
 

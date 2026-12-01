@@ -76,6 +76,16 @@ class McpEnumInputsServer {
         return deployments.stream().map(Deployment::name).collect(Collectors.joining(","));
     }
 
+    @Mcp.Tool("Select a primary deployment and alternatives")
+    String deploymentPlan(Deployment primary, List<Deployment> alternatives, Deployment fallback) {
+        return deployment(primary == null ? fallback : primary) + ":" + deploymentList(alternatives);
+    }
+
+    @Mcp.Tool("Select primary and fallback groups of deployment environments")
+    String deploymentGroups(List<Deployment> primary, Deployment[] fallback) {
+        return deploymentList(primary) + ":" + (fallback == null ? "unspecified" : deploymentArray(fallback));
+    }
+
     @Mcp.Tool("Select an array of deployment environments")
     String deploymentArray(Deployment[] deployments) {
         return Arrays.stream(deployments).map(Deployment::name).collect(Collectors.joining(","));
@@ -107,6 +117,8 @@ class McpEnumInputsServer {
     @JsonSchema.Schema
     @JsonSchema.Id("https://example.com/deployment")
     @JsonSchema.Title("Deployment environment")
+    @JsonSchema.Description("Deployment target")
+    @JsonSchema.Object.MaxProperties(1)
     enum Deployment {
         DEVELOPMENT,
         PRODUCTION
