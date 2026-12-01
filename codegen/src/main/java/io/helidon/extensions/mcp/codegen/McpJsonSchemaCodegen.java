@@ -44,14 +44,6 @@ class McpJsonSchemaCodegen {
     private McpJsonSchemaCodegen() {
     }
 
-    static void addSchemaMethodBody(Method.Builder method, List<TypedElementInfo> fields) {
-        addSchemaMethodBody(method, fields, List.of());
-    }
-
-    static void addSchemaMethodBody(Method.Builder method, List<TypedElementInfo> fields, List<String> required) {
-        addSchemaMethodBody(method, fields, required, Set.of());
-    }
-
     static void addSchemaMethodBody(Method.Builder method,
                                     List<TypedElementInfo> fields,
                                     List<String> required,
