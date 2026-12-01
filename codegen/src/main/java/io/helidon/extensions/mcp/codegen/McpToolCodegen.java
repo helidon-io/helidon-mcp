@@ -45,7 +45,6 @@ import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isList;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isMcpType;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isNumber;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.userVariableName;
-import static io.helidon.extensions.mcp.codegen.McpJsonSchemaCodegen.addSchemaMethodBody;
 import static io.helidon.extensions.mcp.codegen.McpTypes.JSON_SCHEMA;
 import static io.helidon.extensions.mcp.codegen.McpTypes.JSON_SCHEMA_PROVIDER;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_DESCRIPTION;
@@ -85,7 +84,7 @@ class McpToolCodegen {
                     .accessModifier(AccessModifier.PRIVATE)
                     .addMethod(method -> addToolNameMethod(method, element))
                     .addMethod(method -> addToolDescriptionMethod(method, description))
-                    .addMethod(method -> addToolSchemaMethod(method, element))
+                    .update(tool -> addToolSchemaMethod(tool, element))
                     .addMethod(method -> addToolMethod(method, element))
                     .update(component -> addIcons(component, element))
                     .addMethod(method -> addToolAnnotationsMethod(method, toolAnnotation))
@@ -132,8 +131,8 @@ class McpToolCodegen {
                 .addContentLine(");");
     }
 
-    private void addToolSchemaMethod(Method.Builder builder, TypedElementInfo element) {
-        Method.Builder method = builder.name("schema")
+    private void addToolSchemaMethod(InnerClass.Builder tool, TypedElementInfo element) {
+        Method.Builder method = Method.builder().name("schema")
                 .returnType(TypeNames.STRING)
                 .addAnnotation(Annotations.OVERRIDE);
 
@@ -163,10 +162,11 @@ class McpToolCodegen {
         }
 
         if (!fields.isEmpty()) {
-            addSchemaMethodBody(method, fields, required, context);
+            new McpJsonSchemaCodegen(context, tool).addSchemaMethodBody(method, fields, required);
         } else {
             method.addContentLine("return \"\";");
         }
+        tool.addMethod(method);
     }
 
     private void addToolMethod(Method.Builder builder, TypedElementInfo element) {
