@@ -141,7 +141,7 @@ class McpJsonSchemaCodegen {
                 .addContentLine(");");
     }
 
-    private static boolean isCollection(TypeName typeName) {
+    static boolean isCollection(TypeName typeName) {
         return TypeNames.LIST.equals(typeName)
                 || COLLECTION.equals(typeName);
     }
