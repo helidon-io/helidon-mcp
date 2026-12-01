@@ -158,9 +158,10 @@ class McpJsonSchemaCodegen {
             return;
         }
         var enumType = context.typeInfo(typeName).filter(type -> type.kind() == ElementKind.ENUM);
-        method.addContent("builder.append(");
         if (enumType.isEmpty() || (!arrayItem && enumType.get().hasAnnotation(JSON_SCHEMA))) {
-            addDeclaredSchema(method, typeName);
+            addNestedSchema(method, typeName);
+            method.addContentLine("builder.append(schema);")
+                    .addContentLine("}");
         } else {
             String constants = enumType.get().elementInfo().stream()
                     .filter(item -> item.kind() == ElementKind.ENUM_CONSTANT)
@@ -168,30 +169,36 @@ class McpJsonSchemaCodegen {
                     .collect(Collectors.joining(", "));
             if (enumType.get().hasAnnotation(JSON_SCHEMA)) {
                 // Enum collection items use constant names and retain the declared schema metadata.
-                method.addContent(JsonObject.class).addContent(".builder()");
+                addNestedSchema(method, typeName);
+                method.addContent("builder.append(").addContent(JsonObject.class)
+                        .addContent(".builder().from(schema.asObject()).set(\"type\", \"string\")");
                 if (!constants.isEmpty()) {
                     method.addContent(".setStrings(\"enum\", ").addContent(List.class)
                             .addContent(".of(").addContent(constants).addContent("))");
-                }
-                method.addContent(".from(")
-                        .addContent(JsonParser.class).addContent(".create(");
-                addDeclaredSchema(method, typeName);
-                method.addContent(").readJsonObject()).set(\"type\", \"string\")");
-                if (constants.isEmpty()) {
+                } else {
                     method.addContent(".unset(\"enum\").set(\"not\", ").addContent(JsonObject.class).addContent(".empty())");
                 }
-                method.addContent(".build()");
+                method.addContentLine(".build());")
+                        .addContentLine("}");
             } else {
                 String constraint = constants.isEmpty() ? "\"not\": {}" : "\"enum\": [" + constants + "]";
-                method.addContentLiteral("{" + description + "\"type\": \"string\", " + constraint + "}");
+                method.addContent("builder.append(")
+                        .addContentLiteral("{" + description + "\"type\": \"string\", " + constraint + "}")
+                        .addContentLine(");");
             }
         }
-        method.addContentLine(");");
     }
 
-    private void addDeclaredSchema(Method.Builder method, TypeName typeName) {
+    private void addNestedSchema(Method.Builder method, TypeName typeName) {
         String provider = providerFields.computeIfAbsent(typeName.genericTypeName(), this::addProviderField);
-        method.addContent(provider).addContent(".jsonSchema()");
+        method.addContentLine("{")
+                .addContent("var schema = ").addContent(JsonParser.class).addContent(".create(")
+                .addContent(provider).addContentLine(".jsonSchema()).readJsonValue();")
+                .addContent("if (schema instanceof ").addContent(JsonObject.class)
+                .addContentLine(" object && !object.containsKey(\"$id\")) {")
+                .addContent("schema = ").addContent(JsonObject.class)
+                .addContentLine(".builder().from(object).unset(\"$schema\").build();")
+                .addContentLine("}");
     }
 
     private String addProviderField(TypeName input) {
