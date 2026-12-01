@@ -118,7 +118,7 @@ class McpToolCodegen {
             addArgumentError(builder, "Missing required argument: " + parameter.elementName());
         }
         TypeName valueType = optionalValueType(parameter);
-        String valueName = argumentName + "Value";
+        String valueName = "value_" + parameter.elementName();
         builder.addContent("var ")
                 .addContent(valueName)
                 .addContent(" = request.arguments().get(")

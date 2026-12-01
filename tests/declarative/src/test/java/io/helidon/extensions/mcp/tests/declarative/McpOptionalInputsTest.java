@@ -342,12 +342,12 @@ class McpOptionalInputsTest {
     @Test
     void preservesReservedArgumentNames() {
         JsonObject input = JsonParser.create("""
-                {"request":"client request","delegate":"client delegate","argument0":"client argument"}
+                {"request":"client request","delegate":"client delegate","argument0":"client argument","requestValue":"value"}
                 """).readJsonObject();
 
         JsonObject result = call("/optional-inputs", "reservedNames", input);
 
-        assertThat(text(result), is("client request|client delegate|client argument|reservedNames"));
+        assertThat(text(result), is("client request|client delegate|client argument|value|reservedNames"));
     }
 
     @Test
@@ -356,7 +356,7 @@ class McpOptionalInputsTest {
 
         JsonObject result = call("/optional-inputs", "reservedNames", input);
 
-        assertThat(text(result), is("missing|missing||reservedNames"));
+        assertThat(text(result), is("missing|missing|||reservedNames"));
     }
 
     @Test
@@ -365,7 +365,7 @@ class McpOptionalInputsTest {
 
         var names = schema.objectValue("properties").orElseThrow().keysAsStrings();
 
-        assertThat(names, containsInAnyOrder("request", "delegate", "argument0"));
+        assertThat(names, containsInAnyOrder("request", "delegate", "argument0", "requestValue"));
     }
 
     @Test
