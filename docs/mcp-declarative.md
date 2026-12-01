@@ -197,7 +197,8 @@ ignored and produces a codegen warning.
 #### Optional parameters
 
 Declare a tool parameter as `Optional<T>` to distinguish an omitted argument from an explicitly
-supplied value. Omission and JSON `null` both produce `Optional.empty()`. An empty string, zero,
+supplied value. Omitting a parameter without `@Mcp.Required` produces `Optional.empty()`. An
+explicit JSON `null` also produces `Optional.empty()`. An empty string, zero,
 `false`, or an empty list produces a present optional containing that value.
 
 ```java
