@@ -92,14 +92,16 @@ class McpToolCodegen {
     private static TypeName optionalValueType(TypedElementInfo parameter) {
         List<TypeName> typeArguments = parameter.typeName().typeArguments();
         if (typeArguments.size() != 1) {
-            throw new CodegenException("Optional tool parameter '" + parameter.elementName() + "' must declare a value type");
+            throw new CodegenException("Optional tool parameter '" + parameter.elementName() + "' must declare a value type",
+                                       parameter.originatingElementValue());
         }
         TypeName valueType = typeArguments.getFirst();
         TypeName itemType = valueType;
         while (McpJsonSchemaCodegen.isCollection(itemType)) {
             if (itemType.typeArguments().isEmpty()) {
                 throw new CodegenException("Collection in optional tool parameter '" + parameter.elementName()
-                                                   + "' must declare an item type");
+                                                   + "' must declare an item type",
+                                           parameter.originatingElementValue());
             }
             itemType = itemType.typeArguments().getFirst();
         }
