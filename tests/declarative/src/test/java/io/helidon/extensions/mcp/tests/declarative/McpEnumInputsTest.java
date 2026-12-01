@@ -373,6 +373,15 @@ class McpEnumInputsTest {
         assertToolError(result, "Invalid argument 'flavor': Value is required");
     }
 
+    private static void assertToolError(JsonObject result, String message) {
+        assertAll(() -> assertThat(result.booleanValue("isError").orElseThrow(), is(true)),
+                  () -> assertThat(text(result), is(message)));
+    }
+
+    private static String text(JsonObject result) {
+        return result.arrayValue("content").orElseThrow().get(0).orElseThrow().asObject().stringValue("text").orElseThrow();
+    }
+
     private JsonObject call(String tool, JsonObject arguments) {
         try (var response = client.rpcMethod("tools/call")
                 .rpcId(1)
@@ -391,14 +400,5 @@ class McpEnumInputsTest {
                     .findFirst().orElseThrow()
                     .objectValue("inputSchema").orElseThrow();
         }
-    }
-
-    private static void assertToolError(JsonObject result, String message) {
-        assertAll(() -> assertThat(result.booleanValue("isError").orElseThrow(), is(true)),
-                  () -> assertThat(text(result), is(message)));
-    }
-
-    private static String text(JsonObject result) {
-        return result.arrayValue("content").orElseThrow().get(0).orElseThrow().asObject().stringValue("text").orElseThrow();
     }
 }

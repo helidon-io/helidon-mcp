@@ -90,6 +90,63 @@ class McpToolCodegen {
         });
     }
 
+    private static void addEnumArgument(Method.Builder builder,
+                                        TypedElementInfo param,
+                                        String argumentName,
+                                        TypeInfo enumType) {
+        TypeName type = param.typeName();
+        boolean collection = isCollection(type);
+        builder.addContent(type).addContent(" ").addContent(argumentName).addContentLine(";")
+                .addContentLine("try {")
+                .addContent(argumentName).addContent(" = request.arguments().get(").addContentLiteral(param.elementName());
+        if (type.array() || collection) {
+            builder.addContent(").asEnumList(");
+        } else if (enumType.hasAnnotation(JSON_SCHEMA)) {
+            builder.addContent(").as(");
+        } else {
+            builder.addContent(").asEnum(");
+        }
+        builder.addContent(enumType.typeName()).addContent(".class)");
+        if (type.array()) {
+            builder.addContent(".map(items -> items.toArray(").addContent(type).addContent("::new))");
+        }
+        if (param.hasAnnotation(MCP_REQUIRED)) {
+            builder.addContentLine(".orElseThrow(() -> new IllegalArgumentException(\"Value is required\"));");
+        } else if (collection) {
+            builder.addContent(".orElseGet(").addContent(List.class).addContentLine("::of);");
+        } else {
+            builder.addContentLine(".orElse(null);");
+        }
+        builder.addContent("}")
+                .addContentLine(" catch (IllegalArgumentException e) {")
+                .addContent("return ").addContent(MCP_TOOL_RESULT).addContent(".builder().error(true).addTextContent(")
+                .addContentLiteral("Invalid argument '" + param.elementName() + "': ")
+                .addContentLine(" + e.getMessage()).build();")
+                .addContentLine("}");
+    }
+
+    private static String numberAccessor(TypeName typeName) {
+        if (TypeNames.PRIMITIVE_INT.equals(typeName)) {
+            return TypeNames.BOXED_INT.className();
+        }
+        if (TypeNames.PRIMITIVE_BYTE.equals(typeName)) {
+            return TypeNames.BOXED_BYTE.className();
+        }
+        if (TypeNames.PRIMITIVE_SHORT.equals(typeName)) {
+            return TypeNames.BOXED_SHORT.className();
+        }
+        if (TypeNames.PRIMITIVE_LONG.equals(typeName)) {
+            return TypeNames.BOXED_LONG.className();
+        }
+        if (TypeNames.PRIMITIVE_FLOAT.equals(typeName)) {
+            return TypeNames.BOXED_FLOAT.className();
+        }
+        if (TypeNames.PRIMITIVE_DOUBLE.equals(typeName)) {
+            return TypeNames.BOXED_DOUBLE.className();
+        }
+        return typeName.className();
+    }
+
     private void addToolOutputSchema(Method.Builder builder, TypedElementInfo element) {
         Optional<Annotation> schema = element.findAnnotation(MCP_TOOL_OUTPUT_SCHEMA);
         Optional<Annotation> textSchema = element.findAnnotation(MCP_TOOL_OUTPUT_SCHEMA_TEXT);
@@ -261,63 +318,6 @@ class McpToolCodegen {
         }
         throw new CodegenException(String.format("Method %s must return one the following return type: %s",
                                                  element.elementName(), MCP_TOOL_RESULT));
-    }
-
-    private static void addEnumArgument(Method.Builder builder,
-                                        TypedElementInfo param,
-                                        String argumentName,
-                                        TypeInfo enumType) {
-        TypeName type = param.typeName();
-        boolean collection = isCollection(type);
-        builder.addContent(type).addContent(" ").addContent(argumentName).addContentLine(";")
-                .addContentLine("try {")
-                .addContent(argumentName).addContent(" = request.arguments().get(").addContentLiteral(param.elementName());
-        if (type.array() || collection) {
-            builder.addContent(").asEnumList(");
-        } else if (enumType.hasAnnotation(JSON_SCHEMA)) {
-            builder.addContent(").as(");
-        } else {
-            builder.addContent(").asEnum(");
-        }
-        builder.addContent(enumType.typeName()).addContent(".class)");
-        if (type.array()) {
-            builder.addContent(".map(items -> items.toArray(").addContent(type).addContent("::new))");
-        }
-        if (param.hasAnnotation(MCP_REQUIRED)) {
-            builder.addContentLine(".orElseThrow(() -> new IllegalArgumentException(\"Value is required\"));");
-        } else if (collection) {
-            builder.addContent(".orElseGet(").addContent(List.class).addContentLine("::of);");
-        } else {
-            builder.addContentLine(".orElse(null);");
-        }
-        builder.addContent("}")
-                .addContentLine(" catch (IllegalArgumentException e) {")
-                .addContent("return ").addContent(MCP_TOOL_RESULT).addContent(".builder().error(true).addTextContent(")
-                .addContentLiteral("Invalid argument '" + param.elementName() + "': ")
-                .addContentLine(" + e.getMessage()).build();")
-                .addContentLine("}");
-    }
-
-    private static String numberAccessor(TypeName typeName) {
-        if (TypeNames.PRIMITIVE_INT.equals(typeName)) {
-            return TypeNames.BOXED_INT.className();
-        }
-        if (TypeNames.PRIMITIVE_BYTE.equals(typeName)) {
-            return TypeNames.BOXED_BYTE.className();
-        }
-        if (TypeNames.PRIMITIVE_SHORT.equals(typeName)) {
-            return TypeNames.BOXED_SHORT.className();
-        }
-        if (TypeNames.PRIMITIVE_LONG.equals(typeName)) {
-            return TypeNames.BOXED_LONG.className();
-        }
-        if (TypeNames.PRIMITIVE_FLOAT.equals(typeName)) {
-            return TypeNames.BOXED_FLOAT.className();
-        }
-        if (TypeNames.PRIMITIVE_DOUBLE.equals(typeName)) {
-            return TypeNames.BOXED_DOUBLE.className();
-        }
-        return typeName.className();
     }
 
     private void addToolNameMethod(Method.Builder builder, TypedElementInfo element) {
