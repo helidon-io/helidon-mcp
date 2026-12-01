@@ -271,7 +271,6 @@ class McpToolCodegen {
         boolean collection = isCollection(type);
         builder.addContent(type).addContent(" ").addContent(argumentName).addContentLine(";")
                 .addContentLine("try {")
-                .increaseContentPadding()
                 .addContent(argumentName).addContent(" = request.arguments().get(").addContentLiteral(param.elementName());
         if (type.array() || collection) {
             builder.addContent(").asEnumList(");
@@ -291,13 +290,11 @@ class McpToolCodegen {
         } else {
             builder.addContentLine(".orElse(null);");
         }
-        builder.decreaseContentPadding()
-                .addContentLine("} catch (IllegalArgumentException e) {")
-                .increaseContentPadding()
+        builder.addContent("}")
+                .addContentLine(" catch (IllegalArgumentException e) {")
                 .addContent("return ").addContent(MCP_TOOL_RESULT).addContent(".builder().error(true).addTextContent(")
                 .addContentLiteral("Invalid argument '" + param.elementName() + "': ")
                 .addContentLine(" + e.getMessage()).build();")
-                .decreaseContentPadding()
                 .addContentLine("}");
     }
 
