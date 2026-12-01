@@ -24,7 +24,8 @@ import java.util.Set;
 
 import io.helidon.codegen.classmodel.InnerClass;
 import io.helidon.codegen.classmodel.Method;
-import io.helidon.common.types.AccessModifier;
+import io.helidon.common.Api;
+import io.helidon.common.types.Annotation;
 import io.helidon.common.types.TypeName;
 import io.helidon.common.types.TypeNames;
 import io.helidon.common.types.TypedElementInfo;
@@ -55,6 +56,8 @@ class McpJsonSchemaCodegen {
                                     List<TypedElementInfo> fields,
                                     List<String> required,
                                     Set<String> nullable) {
+        // Generated schemas may reference internal service descriptors produced by Helidon.
+        method.addAnnotation(Annotation.create(SuppressWarnings.class, Api.SUPPRESS_INTERNAL));
         method.addContentLine("var builder = new StringBuilder();");
         method.addContentLine("builder.append(\"{\");");
         method.addContentLine("builder.append(\"\\\"type\\\": \\\"object\\\", \\\"properties\\\": {\");");
