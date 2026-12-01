@@ -704,6 +704,7 @@ public final class McpServerFeature implements HttpFeature, RuntimeType.Api<McpS
                 .orElseThrow(() -> new McpInternalException("request id is required"));
         Optional<McpSession> foundSession = findSessionOnRequest(requestId, req, res);
         if (!res.status().equals(Status.OK_200)) {
+            res.send();
             return;
         }
 
@@ -733,6 +734,7 @@ public final class McpServerFeature implements HttpFeature, RuntimeType.Api<McpS
                 .orElseThrow(() -> new McpInternalException("request id is required"));
         Optional<McpSession> foundSession = findSessionOnRequest(requestId, req, res);
         if (!res.status().equals(Status.OK_200)) {
+            res.send();
             return;
         }
         McpSession session = foundSession.orElseThrow(() -> new McpInternalException("Session not found"));
