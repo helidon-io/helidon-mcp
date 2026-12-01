@@ -222,7 +222,8 @@ explicitly; raw `Optional` is not supported.
 The generated property schema uses `anyOf` to accept either the wrapped type or JSON `null`. List
 items use their own value schemas. A parameter is omitted from `inputSchema.required` unless it has
 `@Mcp.Required`. With `@Mcp.Required Optional<T>`, the advertised schema requires the property to be
-present but still allows its value to be `null`; the annotation describes requiredness to clients.
+present and allows its value to be `null`. Omitting the property returns a tool error before the
+handler runs. An explicit `null` reaches the handler as `Optional.empty()`.
 
 Existing non-`Optional` parameters retain their current fallbacks. Imperative handlers can obtain
 Java optionals with conversions such as `request.arguments().get("title").asString().asOptional()`.

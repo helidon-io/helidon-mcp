@@ -85,6 +85,17 @@ public final class McpParameters {
     }
 
     /**
+     * Check whether this JSON object contains the given property, including properties with a JSON null value.
+     *
+     * @param key property name
+     * @return whether this node is an object containing the property
+     */
+    public boolean containsKey(String key) {
+        Objects.requireNonNull(key, "key is null");
+        return value instanceof JsonObject object && object.containsKey(key);
+    }
+
+    /**
      * Get MCP parameter node.
      *
      * @param key node key

@@ -481,6 +481,24 @@ class McpOptionalInputsTest {
     }
 
     @Test
+    void rejectsMissingRequiredOptionalArgument() {
+        JsonObject result = call("/optional-inputs", "requiredOptional", JsonObject.empty());
+
+        assertAll(() -> assertThat(result.booleanValue("isError").orElseThrow(), is(true)),
+                  () -> assertThat(text(result), is("Missing required argument: title")));
+    }
+
+    @Test
+    void bindsExplicitNullRequiredOptionalArgument() {
+        JsonObject input = JsonParser.create("{\"title\":null}").readJsonObject();
+
+        JsonObject result = call("/optional-inputs", "requiredOptional", input);
+
+        assertAll(() -> assertThat(result.booleanValue("isError").orElseThrow(), is(false)),
+                  () -> assertThat(text(result), is("missing")));
+    }
+
+    @Test
     void acceptsNullRequiredOptionalArgumentInSchema() {
         String arguments = """
                 {"title":null}

@@ -107,6 +107,19 @@ class McpToolCodegen {
     }
 
     private static void addOptionalParameter(Method.Builder builder, TypedElementInfo parameter, String argumentName) {
+        if (parameter.hasAnnotation(MCP_REQUIRED)) {
+            builder.addContent("if (!request.arguments().containsKey(")
+                    .addContentLiteral(parameter.elementName())
+                    .addContentLine(")) {")
+                    .increaseContentPadding()
+                    .addContent("return ")
+                    .addContent(MCP_TOOL_RESULT)
+                    .addContent(".builder().error(true).addTextContent(")
+                    .addContentLiteral("Missing required argument: " + parameter.elementName())
+                    .addContentLine(").build();")
+                    .decreaseContentPadding()
+                    .addContentLine("}");
+        }
         TypeName valueType = optionalValueType(parameter);
         builder.addContent("var ")
                 .addContent(argumentName)
