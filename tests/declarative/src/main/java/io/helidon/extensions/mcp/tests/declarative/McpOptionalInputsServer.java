@@ -53,8 +53,13 @@ class McpOptionalInputsServer {
     }
 
     @Mcp.Tool("Preserve client argument names that match generated identifiers")
-    String reservedNames(Optional<String> request, Optional<String> delegate, String argument0, McpToolRequest toolRequest) {
-        return request.orElse("missing") + "|" + delegate.orElse("missing") + "|" + argument0 + "|" + toolRequest.name();
+    String reservedNames(Optional<String> request,
+                         Optional<String> delegate,
+                         String argument0,
+                         String requestValue,
+                         McpToolRequest toolRequest) {
+        return String.join("|", request.orElse("missing"), delegate.orElse("missing"),
+                           argument0, requestValue, toolRequest.name());
     }
 
     @Mcp.Tool("Require a nullable title argument")
