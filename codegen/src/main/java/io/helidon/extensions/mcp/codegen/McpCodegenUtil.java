@@ -153,6 +153,10 @@ class McpCodegenUtil {
                 || MCP_COMPLETION_REQUEST.equals(typeName);
     }
 
+    static String userVariableName(TypedElementInfo parameter) {
+        return "u_" + parameter.elementName();
+    }
+
     static boolean isResourceTemplate(String uri) {
         return uri.contains("{") || uri.contains("}");
     }
