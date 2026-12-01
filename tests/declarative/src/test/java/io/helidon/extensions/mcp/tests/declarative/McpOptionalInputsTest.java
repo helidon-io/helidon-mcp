@@ -272,14 +272,32 @@ class McpOptionalInputsTest {
     @ParameterizedTest
     @CsvSource({
             "small,-129,false", "small,-128,true", "small,127,true", "small,128,false",
+            "small,1.0,true", "small,1.5,false",
             "medium,-32769,false", "medium,-32768,true", "medium,32767,true", "medium,32768,false",
             "large,-9223372036854775809,false", "large,-9223372036854775808,true",
             "large,9223372036854775807,true", "large,9223372036854775808,false"
     })
     void validatesOptionalIntegerRanges(String name, String value, boolean valid) {
-        var validation = validate("numbers", "{\"" + name + "\":" + value + "}");
+        String arguments = "{\"" + name + "\":" + value + "}";
+        var validation = validate("numbers", arguments);
+        JsonObject result = call("/optional-inputs", "numbers", JsonParser.create(arguments).readJsonObject());
 
-        assertThat(validation.errorMessage(), validation.valid(), is(valid));
+        assertAll(() -> assertThat(validation.errorMessage(), validation.valid(), is(valid)),
+                  () -> assertThat(text(result), result.booleanValue("isError").orElseThrow(), is(!valid)));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "[[-128,127]] | false", "[[1.0]] | false", "[] | false", "[[128]] | true", "[[1.5]] | true",
+            "[[null]] | true", "[1] | true"
+    })
+    void validatesNestedByteArguments(String rows, boolean error) {
+        String arguments = "{\"rows\":" + rows + "}";
+        var validation = validate("byteRows", arguments);
+        JsonObject result = call("/optional-inputs", "byteRows", JsonParser.create(arguments).readJsonObject());
+
+        assertAll(() -> assertThat(validation.errorMessage(), validation.valid(), is(!error)),
+                  () -> assertThat(text(result), result.booleanValue("isError").orElseThrow(), is(error)));
     }
 
     @Test

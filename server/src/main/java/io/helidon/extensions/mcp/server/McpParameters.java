@@ -26,6 +26,7 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import io.helidon.common.Api;
 import io.helidon.common.GenericType;
 import io.helidon.common.mapper.MapperException;
 import io.helidon.common.mapper.Mappers;
@@ -111,6 +112,19 @@ public final class McpParameters {
             return EMPTY;
         }
         throw new IllegalStateException("Cannot get " + value.type() + " as an object");
+    }
+
+    /**
+     * Test the shape and integer bounds of a supplied tool argument before binding it.
+     *
+     * @param minimum inclusive minimum
+     * @param maximum inclusive maximum
+     * @param arrayDepth number of array levels enclosing each integer, zero for a scalar
+     * @return whether the argument matches the expected shape and bounds
+     */
+    @Api.Internal
+    public boolean matchesIntegerRange(long minimum, long maximum, int arrayDepth) {
+        return matchesIntegerRange(value, minimum, maximum, arrayDepth);
     }
 
     /**
@@ -403,6 +417,22 @@ public final class McpParameters {
         return value instanceof JsonObject object
                 ? Optional.of(object)
                 : Optional.empty();
+    }
+
+    private static boolean matchesIntegerRange(JsonValue value, long minimum, long maximum, int arrayDepth) {
+        if (arrayDepth > 0) {
+            return value instanceof JsonArray array
+                    && array.values().stream().allMatch(item -> matchesIntegerRange(item, minimum, maximum, arrayDepth - 1));
+        }
+        if (!(value instanceof JsonNumber number)) {
+            return false;
+        }
+        try {
+            long integer = number.bigDecimalValue().longValueExact();
+            return integer >= minimum && integer <= maximum;
+        } catch (ArithmeticException _) {
+            return false;
+        }
     }
 
     @SuppressWarnings("unchecked")

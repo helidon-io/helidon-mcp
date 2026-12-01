@@ -221,7 +221,10 @@ and lists of these types, including `Optional<List<Note>>`. Custom types require
 explicitly; raw `Optional` is not supported.
 
 The generated property schema uses `anyOf` to accept either the wrapped type or JSON `null`. List
-items use their own value schemas. A parameter is omitted from `inputSchema.required` unless it has
+items use their own value schemas. Optional integer arguments and list items must fit the declared
+Java integer type. A fractional or out-of-range value returns a tool error before the handler runs.
+
+A parameter is omitted from `inputSchema.required` unless it has
 `@Mcp.Required`. With `@Mcp.Required Optional<T>`, the advertised schema requires the property to be
 present and allows its value to be `null`. Omitting the property returns a tool error before the
 handler runs. An explicit `null` reaches the handler as `Optional.empty()`.

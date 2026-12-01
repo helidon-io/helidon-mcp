@@ -26,6 +26,7 @@ import io.helidon.codegen.CodegenException;
 import io.helidon.codegen.CodegenLogger;
 import io.helidon.codegen.classmodel.ClassModel;
 import io.helidon.codegen.classmodel.Method;
+import io.helidon.common.Api;
 import io.helidon.common.types.AccessModifier;
 import io.helidon.common.types.Annotation;
 import io.helidon.common.types.Annotations;
@@ -113,21 +114,32 @@ class McpToolCodegen {
             builder.addContent("if (!request.arguments().containsKey(")
                     .addContentLiteral(parameter.elementName())
                     .addContentLine(")) {")
-                    .increaseContentPadding()
-                    .addContent("return ")
-                    .addContent(MCP_TOOL_RESULT)
-                    .addContent(".builder().error(true).addTextContent(")
-                    .addContentLiteral("Missing required argument: " + parameter.elementName())
-                    .addContentLine(").build();")
-                    .decreaseContentPadding()
-                    .addContentLine("}");
+                    .increaseContentPadding();
+            addArgumentError(builder, "Missing required argument: " + parameter.elementName());
         }
         TypeName valueType = optionalValueType(parameter);
+        String valueName = argumentName + "Value";
         builder.addContent("var ")
-                .addContent(argumentName)
+                .addContent(valueName)
                 .addContent(" = request.arguments().get(")
                 .addContentLiteral(parameter.elementName())
-                .addContent(").as(");
+                .addContentLine(");");
+        TypeName itemType = valueType;
+        int arrayDepth = 0;
+        while (McpJsonSchemaCodegen.isCollection(itemType)) {
+            itemType = itemType.typeArguments().getFirst();
+            arrayDepth++;
+        }
+        if (McpJsonSchemaCodegen.isIntegerNumber(itemType)) {
+            builder.addContent("if (" + valueName + ".isPresent() && !" + valueName + ".matchesIntegerRange(")
+                    .addContent(itemType)
+                    .addContent(".MIN_VALUE, ")
+                    .addContent(itemType)
+                    .addContentLine(".MAX_VALUE, " + arrayDepth + ")) {")
+                    .increaseContentPadding();
+            addArgumentError(builder, "Invalid integer argument: " + parameter.elementName());
+        }
+        builder.addContent("var " + argumentName + " = " + valueName + ".as(");
         if (valueType.typeArguments().isEmpty()) {
             builder.addContent(valueType)
                     .addContent(".class");
@@ -139,6 +151,16 @@ class McpToolCodegen {
                     .addContent(">() { }");
         }
         builder.addContentLine(").asOptional();");
+    }
+
+    private static void addArgumentError(Method.Builder builder, String message) {
+        builder.addContent("return ")
+                .addContent(MCP_TOOL_RESULT)
+                .addContent(".builder().error(true).addTextContent(")
+                .addContentLiteral(message)
+                .addContentLine(").build();")
+                .decreaseContentPadding()
+                .addContentLine("}");
     }
 
     private static String numberAccessor(TypeName typeName) {
@@ -248,6 +270,7 @@ class McpToolCodegen {
 
         builder.name("tool")
                 .addAnnotation(Annotations.OVERRIDE)
+                .addAnnotation(Annotation.create(SuppressWarnings.class, Api.SUPPRESS_INTERNAL))
                 .returnType(returned -> returned.type(MCP_TOOL_RESULT))
                 .addParameter(parameter -> parameter.type(MCP_TOOL_REQUEST).name("request"));
 
