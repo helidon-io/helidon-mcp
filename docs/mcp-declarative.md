@@ -145,6 +145,11 @@ For an unannotated scalar enum, clients send a Java constant name such as `"SE"`
 and Helidon JSON binding deserializes it. If the enum’s schema describes a JSON object, register a `JsonDeserializer`
 for the enum that reads that object. For `Collection<Flavor>`, `List<Flavor>`, or `Flavor[]`, clients send
 an array of constant names such as `["SE", "MP"]`. An explicit `@JsonSchema.Schema` on the enum also applies to the items.
+When a tool accepts the same enum as both a scalar and a collection, the scalar keeps the provider schema. Collection
+items advertise Java constant names, even if the scalar uses aliases. Items inherit descriptive annotations and
+direct string constraints such as `minLength` or `pattern`. References and composed rules stay on the scalar.
+When the enum appears only in collections, the item schema retains the provider's references and constraints.
+If several parameters share an identified enum schema, the tool embeds it once.
 
 When a tool input uses a declared schema, Helidon resolves its `JsonSchemaProvider` as it registers the tool at server
 startup. You can use a generated provider or register your own under the input type's canonical name. If the registry

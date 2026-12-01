@@ -15,8 +15,12 @@
  */
 package io.helidon.extensions.mcp.tests.declarative;
 
+import io.helidon.common.Weighted;
 import io.helidon.extensions.mcp.server.Mcp;
+import io.helidon.json.JsonArray;
 import io.helidon.json.JsonObject;
+import io.helidon.json.JsonParser;
+import io.helidon.json.JsonValue;
 import io.helidon.json.binding.Json;
 import io.helidon.json.schema.Schema;
 import io.helidon.json.schema.spi.JsonSchemaProvider;
@@ -30,9 +34,12 @@ import io.helidon.webserver.WebServer;
 import io.helidon.webserver.WebServerConfig;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @Testing.Test(perMethod = true)
@@ -68,6 +75,67 @@ class McpSchemaProviderTest {
         } finally {
             server.stop();
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            """
+                    {"$id":"https://example.com/names","type":"string","enum":["dev","prod"],"minLength":2,
+                     "title":"Environment","$ref":"#/$defs/name","$defs":{"name":{"type":"string","pattern":"^(dev|prod)$"}}}
+                    """,
+            """
+                    {"type":"string","enum":["dev","prod"],"minLength":2,"title":"Environment",
+                     "allOf":[{"pattern":"^(dev|prod)$"}]}
+                    """
+    })
+    void distinguishesMixedEnumItemsFromCollectionOnlyProviderSchemas(String declaredSchema) {
+        var provider = new HandWrittenSchema() {
+            @Override
+            public Class<?> schemaClass() {
+                return McpEnumInputsServer.Deployment.class;
+            }
+
+            @Override
+            public String jsonSchema() {
+                return declaredSchema;
+            }
+        };
+        Services.addNamed(JsonSchemaProvider.class, Weighted.DEFAULT_WEIGHT + 1, provider,
+                          provider.schemaClass().getCanonicalName());
+        var server = WebServer.builder().port(0).featuresDiscoverServices(false)
+                .routing(routing -> routing.addFeature(new McpEnumInputsServer__McpServer()))
+                .build().start();
+        try {
+            var client = JsonRpcClient.create(config -> config.baseUri("http://localhost:" + server.port() + "/enum-inputs"));
+            try (var response = client.rpcMethod("tools/list").rpcId(1).submit()) {
+                JsonArray tools = response.result().orElseThrow().asJsonObject().arrayValue("tools").orElseThrow();
+                JsonObject item = properties(tools, "deploymentList")
+                        .objectValue("deployments").orElseThrow().objectValue("items").orElseThrow();
+                JsonObject mixed = properties(tools, "deploymentPlan");
+                JsonObject scalar = mixed.objectValue("primary").orElseThrow();
+                JsonObject alternatives = mixed.objectValue("alternatives").orElseThrow().objectValue("items").orElseThrow();
+
+                JsonObject expectedItem = JsonParser.create("""
+                        {"type":"string","enum":["DEVELOPMENT","PRODUCTION"],"minLength":2,"title":"Environment"}
+                        """).readJsonObject();
+                JsonObject expectedScalar = JsonParser.create(declaredSchema).readJsonObject();
+                JsonObject expectedCollectionOnly = JsonObject.builder().from(expectedScalar)
+                        .set("enum", expectedItem.arrayValue("enum").orElseThrow())
+                        .build();
+                assertAll(() -> assertThat(item, is(expectedCollectionOnly)),
+                          () -> assertThat(alternatives, is(expectedItem)),
+                          () -> assertThat(scalar, is(expectedScalar)));
+            }
+        } finally {
+            server.stop();
+        }
+    }
+
+    private static JsonObject properties(JsonArray tools, String toolName) {
+        return tools.values().stream().map(JsonValue::asObject)
+                .filter(tool -> tool.stringValue("name").orElseThrow().equals(toolName))
+                .findFirst().orElseThrow()
+                .objectValue("inputSchema").orElseThrow().objectValue("properties").orElseThrow();
     }
 
     private static WebServerConfig.Builder serverBuilder() {

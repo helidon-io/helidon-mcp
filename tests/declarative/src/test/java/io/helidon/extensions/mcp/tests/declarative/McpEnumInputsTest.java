@@ -146,13 +146,54 @@ class McpEnumInputsTest {
     void preservesExplicitEnumSchema() {
         JsonObject expected = JsonParser.create("""
                 {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://example.com/deployment",
-                 "type":"object","title":"Deployment environment"}
+                 "type":"object","title":"Deployment environment","description":"Deployment target","maxProperties":1}
                 """).readJsonObject();
 
         JsonObject deployment = schema("deployment").objectValue("properties").orElseThrow()
                 .objectValue("deployment").orElseThrow();
 
         assertThat(deployment, is(expected));
+    }
+
+    @Test
+    void distinguishesScalarAndCollectionEnumSchemas() {
+        JsonObject expected = JsonParser.create("""
+                {"type":"object","properties":{
+                  "primary":{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://example.com/deployment",
+                             "type":"object","title":"Deployment environment",
+                             "description":"Deployment target","maxProperties":1},
+                  "alternatives":{"type":"array","items":{"type":"string","title":"Deployment environment",
+                                                         "description":"Deployment target",
+                                                         "enum":["DEVELOPMENT","PRODUCTION"]}},
+                  "fallback":{"$ref":"https://example.com/deployment"}
+                }}
+                """).readJsonObject();
+
+        JsonObject actual = schema("deploymentPlan");
+
+        assertThat(actual, is(expected));
+    }
+
+    @Test
+    void sharesIdentifiedSchemaAcrossEnumCollections() {
+        JsonObject properties = schema("deploymentGroups").objectValue("properties").orElseThrow();
+        JsonObject first = properties.objectValue("primary").orElseThrow().objectValue("items").orElseThrow();
+        JsonObject second = properties.objectValue("fallback").orElseThrow().objectValue("items").orElseThrow();
+
+        assertAll(() -> assertThat(first.stringValue("$id").orElseThrow(), is("https://example.com/deployment")),
+                  () -> assertThat(second.containsKey("$id"), is(false)),
+                  () -> assertThat(second.stringValue("$ref").orElseThrow(), is(first.stringValue("$id").orElseThrow())));
+    }
+
+    @Test
+    void bindsScalarAndCollectionEnumInputs() {
+        JsonObject input = JsonParser.create("""
+                {"primary":{"environment":"DEVELOPMENT"},"alternatives":["PRODUCTION"]}
+                """).readJsonObject();
+
+        JsonObject result = call("deploymentPlan", input);
+
+        assertThat(text(result), is("DEVELOPMENT:PRODUCTION"));
     }
 
     @Test
