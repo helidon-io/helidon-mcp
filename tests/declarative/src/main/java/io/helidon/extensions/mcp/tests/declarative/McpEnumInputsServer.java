@@ -86,6 +86,11 @@ class McpEnumInputsServer {
         return (option == null ? "unspecified" : option.name()) + "," + Arrays.toString(options) + "," + reserved;
     }
 
+    @Mcp.Tool("Report a reserved option")
+    String reservedOption(ReservedOption option) {
+        return option == null ? "unspecified" : option.name();
+    }
+
     enum EmptyOption {
     }
 
@@ -100,6 +105,7 @@ class McpEnumInputsServer {
     }
 
     @JsonSchema.Schema
+    @JsonSchema.Id("https://example.com/deployment")
     @JsonSchema.Title("Deployment environment")
     enum Deployment {
         DEVELOPMENT,

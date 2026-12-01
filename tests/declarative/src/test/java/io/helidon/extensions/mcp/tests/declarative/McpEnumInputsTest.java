@@ -110,8 +110,7 @@ class McpEnumInputsTest {
                 {"type":"object","properties":{
                   "option":{"type":"string","not":{}},
                   "options":{"type":"array","items":{"type":"string","not":{}}},
-                  "reserved":{"type":"array","items":{"$schema":"https://json-schema.org/draft/2020-12/schema",
-                                                      "title":"Reserved option","type":"string","not":{}}}
+                  "reserved":{"type":"array","items":{"title":"Reserved option","type":"string","not":{}}}
                 }}
                 """).readJsonObject();
 
@@ -132,9 +131,22 @@ class McpEnumInputsTest {
     }
 
     @Test
+    void embedsDeclaredSchemaWithoutResourceId() {
+        JsonObject expected = JsonParser.create("""
+                {"type":"object","title":"Reserved option"}
+                """).readJsonObject();
+
+        JsonObject option = schema("reservedOption").objectValue("properties").orElseThrow()
+                .objectValue("option").orElseThrow();
+
+        assertThat(option, is(expected));
+    }
+
+    @Test
     void preservesExplicitEnumSchema() {
         JsonObject expected = JsonParser.create("""
-                {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","title":"Deployment environment"}
+                {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://example.com/deployment",
+                 "type":"object","title":"Deployment environment"}
                 """).readJsonObject();
 
         JsonObject deployment = schema("deployment").objectValue("properties").orElseThrow()
@@ -174,6 +186,9 @@ class McpEnumInputsTest {
                 .objectValue("deployments").orElseThrow().objectValue("items").orElseThrow();
 
         assertAll(() -> assertThat(items.stringValue("title").orElseThrow(), is("Deployment environment")),
+                  () -> assertThat(items.stringValue("$schema").orElseThrow(),
+                                   is("https://json-schema.org/draft/2020-12/schema")),
+                  () -> assertThat(items.stringValue("$id").orElseThrow(), is("https://example.com/deployment")),
                   () -> assertThat(items.stringValue("type").orElseThrow(), is("string")),
                   () -> assertThat(items.arrayValue("enum").orElseThrow(),
                                    is(JsonArray.createStrings(List.of("DEVELOPMENT", "PRODUCTION")))));
