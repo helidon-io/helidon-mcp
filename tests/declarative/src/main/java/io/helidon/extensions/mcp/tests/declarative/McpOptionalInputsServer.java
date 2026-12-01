@@ -75,6 +75,11 @@ class McpOptionalInputsServer {
                            precise.map(value -> Double.toString(value)).orElse("missing"));
     }
 
+    @Mcp.Tool("Read rows of byte values")
+    String byteRows(Optional<List<List<Byte>>> rows) {
+        return rows.map(Object::toString).orElse("missing");
+    }
+
     @Mcp.Tool("Preserve existing argument fallbacks")
     String legacy(String title, Boolean enabled, Integer limit, List<String> values, Note note) {
         return "[" + title + "]|" + enabled + "|" + limit + "|" + values + "|" + note;
