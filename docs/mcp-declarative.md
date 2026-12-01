@@ -138,9 +138,30 @@ The same repeatable `@Mcp.Icon` annotations configure icons for both resources a
 ### Tool
 
 `Tools` enable models to interact with external systems, such as querying databases, calling APIs, or performing computations.
-Define a tool by annotating a method with `@Mcp.Tool`. Method names become tool names unless overridden with `@Mcp.Name`. Input
-schemas are generated using the [JSON Schema Specification](https://json-schema.org/specification); Helidon auto generates schemas when inputs are primitive types
-(non-POJO). `Tools` are automatically registered when defined within a server class. You can inject `McpToolRequest` as a 
+Define a tool by annotating a method with `@Mcp.Tool`. Method names become tool names unless overridden with `@Mcp.Name`.
+Helidon generates [JSON Schema](https://json-schema.org/specification) descriptions for primitive types and Java enums.
+For an unannotated scalar enum, clients send a Java constant name such as `"SE"`, even when its `toString()` returns
+`"Helidon SE"`. For a scalar enum with `@JsonSchema.Schema`, clients send the value described by the declared schema,
+and Helidon JSON binding deserializes it. If the enum’s schema describes a JSON object, register a `JsonDeserializer`
+for the enum that reads that object. For `Collection<Flavor>`, `List<Flavor>`, or `Flavor[]`, clients send
+an array of constant names such as `["SE", "MP"]`. An explicit `@JsonSchema.Schema` on the enum also applies to the items.
+
+When a tool input uses a declared schema, Helidon resolves its `JsonSchemaProvider` as it registers the tool at server
+startup. You can use a generated provider or register your own under the input type's canonical name. If the registry
+has no matching provider, startup fails with the name of the input type.
+
+The value a tool receives for an unset optional enum depends on how the client sends the argument.
+
+| Optional parameter | Property omitted | Explicit JSON `null` |
+| --- | --- | --- |
+| Unannotated scalar enum | Java `null` | Tool error |
+| Scalar enum with `@JsonSchema.Schema` | Java `null` | Java `null` |
+| Enum array | Java `null` | Tool error |
+| `List` or `Collection` of enums | Empty list | Tool error |
+
+For any enum parameter marked `@Mcp.Required`, both omission and explicit JSON `null` produce a tool error.
+
+Tools are automatically registered when defined within a server class. You can inject `McpToolRequest` as a
 parameter to your tool method. It extends `McpRequest` and provides access to the `McpTool` instance via the `tool()` method.
 
 ```java
