@@ -28,9 +28,8 @@ import io.helidon.common.types.TypedElementInfo;
 import io.helidon.json.JsonString;
 
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.getDescription;
+import static io.helidon.extensions.mcp.codegen.McpTypes.GLOBAL_SERVICE_REGISTRY;
 import static io.helidon.extensions.mcp.codegen.McpTypes.JSON_SCHEMA_PROVIDER;
-import static io.helidon.extensions.mcp.codegen.McpTypes.QUALIFIER;
-import static io.helidon.extensions.mcp.codegen.McpTypes.SERVICES;
 
 /**
  * For each class annotated with {@code io.helidon.extensions.mcp.server.Mcp.JsonSchema},
@@ -109,15 +108,17 @@ class McpJsonSchemaCodegen {
             method.addContentLine("builder.append(\"}\");");
             return;
         }
+        TypeName descriptor = TypeName.builder()
+                .packageName(typeName.packageName())
+                .className(typeName.className() + "__JsonSchema__ServiceDescriptor")
+                .build();
         method.addContent("builder.append(")
-                .addContent(SERVICES)
-                .addContent(".get(")
+                .addContent(GLOBAL_SERVICE_REGISTRY)
+                .addContent(".registry().<")
                 .addContent(JSON_SCHEMA_PROVIDER)
-                .addContent(".class, ")
-                .addContent(QUALIFIER)
-                .addContent(".createNamed(")
-                .addContent(typeName.genericTypeName())
-                .addContentLine(".class.getCanonicalName())).jsonSchema());");
+                .addContent(">get(")
+                .addContent(descriptor)
+                .addContentLine(".INSTANCE).orElseThrow().jsonSchema());");
     }
 
     private static void addTypeSchemaBody(Method.Builder method, TypeName typeName) {
