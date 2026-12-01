@@ -16,14 +16,17 @@
 package io.helidon.extensions.mcp.codegen;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import io.helidon.codegen.CodegenContext;
 import io.helidon.codegen.CodegenException;
 import io.helidon.codegen.CodegenLogger;
 import io.helidon.codegen.classmodel.ClassModel;
 import io.helidon.codegen.classmodel.Method;
+import io.helidon.common.Api;
 import io.helidon.common.types.AccessModifier;
 import io.helidon.common.types.Annotation;
 import io.helidon.common.types.Annotations;
@@ -87,6 +90,101 @@ class McpToolCodegen {
         });
     }
 
+    private static TypeName optionalValueType(TypedElementInfo parameter) {
+        List<TypeName> typeArguments = parameter.typeName().typeArguments();
+        if (typeArguments.size() != 1) {
+            throw new CodegenException("Optional tool parameter '" + parameter.elementName() + "' must declare a value type",
+                                       parameter.originatingElementValue());
+        }
+        TypeName valueType = typeArguments.getFirst();
+        TypeName itemType = valueType;
+        while (McpJsonSchemaCodegen.isCollection(itemType)) {
+            if (itemType.typeArguments().isEmpty()) {
+                throw new CodegenException("Collection in optional tool parameter '" + parameter.elementName()
+                                                   + "' must declare an item type",
+                                           parameter.originatingElementValue());
+            }
+            itemType = itemType.typeArguments().getFirst();
+        }
+        return valueType;
+    }
+
+    private static void addOptionalParameter(Method.Builder builder, TypedElementInfo parameter, String argumentName) {
+        if (parameter.hasAnnotation(MCP_REQUIRED)) {
+            builder.addContent("if (!request.arguments().containsKey(")
+                    .addContentLiteral(parameter.elementName())
+                    .addContentLine(")) {")
+                    .increaseContentPadding();
+            addArgumentError(builder, "Missing required argument: " + parameter.elementName());
+        }
+        TypeName valueType = optionalValueType(parameter);
+        String valueName = "value_" + parameter.elementName();
+        builder.addContent("var ")
+                .addContent(valueName)
+                .addContent(" = request.arguments().get(")
+                .addContentLiteral(parameter.elementName())
+                .addContentLine(");");
+        TypeName itemType = valueType;
+        int arrayDepth = 0;
+        while (McpJsonSchemaCodegen.isCollection(itemType)) {
+            itemType = itemType.typeArguments().getFirst();
+            arrayDepth++;
+        }
+        if (McpJsonSchemaCodegen.isIntegerNumber(itemType)) {
+            builder.addContent("if (" + valueName + ".isPresent() && !" + valueName + ".matchesIntegerRange(")
+                    .addContent(itemType)
+                    .addContent(".MIN_VALUE, ")
+                    .addContent(itemType)
+                    .addContentLine(".MAX_VALUE, " + arrayDepth + ")) {")
+                    .increaseContentPadding();
+            addArgumentError(builder, "Invalid integer argument: " + parameter.elementName());
+        }
+        builder.addContent("var " + argumentName + " = " + valueName + ".as(");
+        if (valueType.typeArguments().isEmpty()) {
+            builder.addContent(valueType)
+                    .addContent(".class");
+        } else {
+            builder.addContent("new ")
+                    .addContent(TypeNames.GENERIC_TYPE)
+                    .addContent("<")
+                    .addContent(valueType)
+                    .addContent(">() { }");
+        }
+        builder.addContentLine(").asOptional();");
+    }
+
+    private static void addArgumentError(Method.Builder builder, String message) {
+        builder.addContent("return ")
+                .addContent(MCP_TOOL_RESULT)
+                .addContent(".builder().error(true).addTextContent(")
+                .addContentLiteral(message)
+                .addContentLine(").build();")
+                .decreaseContentPadding()
+                .addContentLine("}");
+    }
+
+    private static String numberAccessor(TypeName typeName) {
+        if (TypeNames.PRIMITIVE_INT.equals(typeName)) {
+            return TypeNames.BOXED_INT.className();
+        }
+        if (TypeNames.PRIMITIVE_BYTE.equals(typeName)) {
+            return TypeNames.BOXED_BYTE.className();
+        }
+        if (TypeNames.PRIMITIVE_SHORT.equals(typeName)) {
+            return TypeNames.BOXED_SHORT.className();
+        }
+        if (TypeNames.PRIMITIVE_LONG.equals(typeName)) {
+            return TypeNames.BOXED_LONG.className();
+        }
+        if (TypeNames.PRIMITIVE_FLOAT.equals(typeName)) {
+            return TypeNames.BOXED_FLOAT.className();
+        }
+        if (TypeNames.PRIMITIVE_DOUBLE.equals(typeName)) {
+            return TypeNames.BOXED_DOUBLE.className();
+        }
+        return typeName.className();
+    }
+
     private void addToolOutputSchema(Method.Builder builder, TypedElementInfo element) {
         Optional<Annotation> schema = element.findAnnotation(MCP_TOOL_OUTPUT_SCHEMA);
         Optional<Annotation> textSchema = element.findAnnotation(MCP_TOOL_OUTPUT_SCHEMA_TEXT);
@@ -130,6 +228,7 @@ class McpToolCodegen {
 
         List<TypedElementInfo> fields = new ArrayList<>();
         List<String> required = new ArrayList<>();
+        Set<String> nullable = new HashSet<>();
         for (TypedElementInfo param : element.parameterArguments()) {
             if (isIgnoredSchemaElement(param.typeName())) {
                 if (param.hasAnnotation(MCP_REQUIRED)) {
@@ -140,10 +239,15 @@ class McpToolCodegen {
                 }
                 continue;
             }
+            TypeName parameterType = param.typeName();
+            if (TypeNames.OPTIONAL.equals(parameterType)) {
+                parameterType = optionalValueType(param);
+                nullable.add(param.elementName());
+            }
             Optional<String> description = getDescription(param);
             var field = TypedElementInfo.builder()
                     .elementName(param.elementName())
-                    .typeName(param.typeName())
+                    .typeName(parameterType)
                     .kind(ElementKind.FIELD)
                     .accessModifier(AccessModifier.PUBLIC);
             description.ifPresent(desc -> field.addAnnotation(Annotation.create(MCP_DESCRIPTION, desc)));
@@ -154,7 +258,7 @@ class McpToolCodegen {
         }
 
         if (!fields.isEmpty()) {
-            addSchemaMethodBody(method, fields, required);
+            addSchemaMethodBody(method, fields, required, nullable);
         } else {
             method.addContentLine("return \"\";");
         }
@@ -166,6 +270,7 @@ class McpToolCodegen {
 
         builder.name("tool")
                 .addAnnotation(Annotations.OVERRIDE)
+                .addAnnotation(Annotation.create(SuppressWarnings.class, Api.SUPPRESS_INTERNAL))
                 .returnType(returned -> returned.type(MCP_TOOL_RESULT))
                 .addParameter(parameter -> parameter.type(MCP_TOOL_REQUEST).name("request"));
 
@@ -179,6 +284,10 @@ class McpToolCodegen {
             }
             String argumentName = userVariableName(param);
             parameters.add(argumentName);
+            if (TypeNames.OPTIONAL.equals(param.typeName())) {
+                addOptionalParameter(builder, param, argumentName);
+                continue;
+            }
             if (TypeNames.STRING.equals(param.typeName())) {
                 builder.addContent("var ")
                         .addContent(argumentName)
@@ -249,28 +358,6 @@ class McpToolCodegen {
         }
         throw new CodegenException(String.format("Method %s must return one the following return type: %s",
                                                  element.elementName(), MCP_TOOL_RESULT));
-    }
-
-    private static String numberAccessor(TypeName typeName) {
-        if (TypeNames.PRIMITIVE_INT.equals(typeName)) {
-            return TypeNames.BOXED_INT.className();
-        }
-        if (TypeNames.PRIMITIVE_BYTE.equals(typeName)) {
-            return TypeNames.BOXED_BYTE.className();
-        }
-        if (TypeNames.PRIMITIVE_SHORT.equals(typeName)) {
-            return TypeNames.BOXED_SHORT.className();
-        }
-        if (TypeNames.PRIMITIVE_LONG.equals(typeName)) {
-            return TypeNames.BOXED_LONG.className();
-        }
-        if (TypeNames.PRIMITIVE_FLOAT.equals(typeName)) {
-            return TypeNames.BOXED_FLOAT.className();
-        }
-        if (TypeNames.PRIMITIVE_DOUBLE.equals(typeName)) {
-            return TypeNames.BOXED_DOUBLE.className();
-        }
-        return typeName.className();
     }
 
     private void addToolNameMethod(Method.Builder builder, TypedElementInfo element) {
