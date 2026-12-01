@@ -16,11 +16,15 @@
 
 package io.helidon.extensions.mcp.codegen;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import io.helidon.codegen.CodegenContext;
+import io.helidon.codegen.classmodel.InnerClass;
 import io.helidon.codegen.classmodel.Method;
+import io.helidon.common.types.AccessModifier;
 import io.helidon.common.types.ElementKind;
 import io.helidon.common.types.TypeName;
 import io.helidon.common.types.TypeNames;
@@ -33,28 +37,22 @@ import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.getDescription;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isCollection;
 import static io.helidon.extensions.mcp.codegen.McpTypes.JSON_SCHEMA;
 import static io.helidon.extensions.mcp.codegen.McpTypes.JSON_SCHEMA_PROVIDER;
-import static io.helidon.extensions.mcp.codegen.McpTypes.QUALIFIER;
 import static io.helidon.extensions.mcp.codegen.McpTypes.SERVICES;
 
 /**
- * For each class annotated with {@code io.helidon.extensions.mcp.server.Mcp.JsonSchema},
- * generate a class with single public static method that returns a JSON
- * schema representation of that class as a string.
+ * Generates the input schema and provider fields for a declarative tool.
  */
 class McpJsonSchemaCodegen {
-    private static final TypeName GENERATOR = TypeName.create(McpCodegen.class);
+    private final CodegenContext context;
+    private final InnerClass.Builder tool;
+    private final Map<TypeName, String> providerFields = new HashMap<>();
 
-    private McpJsonSchemaCodegen() {
+    McpJsonSchemaCodegen(CodegenContext context, InnerClass.Builder tool) {
+        this.context = context;
+        this.tool = tool;
     }
 
-    static void addSchemaMethodBody(Method.Builder method, List<TypedElementInfo> fields, CodegenContext context) {
-        addSchemaMethodBody(method, fields, List.of(), context);
-    }
-
-    static void addSchemaMethodBody(Method.Builder method,
-                                    List<TypedElementInfo> fields,
-                                    List<String> required,
-                                    CodegenContext context) {
+    void addSchemaMethodBody(Method.Builder method, List<TypedElementInfo> fields, List<String> required) {
         method.addContentLine("var builder = new StringBuilder();");
         method.addContentLine("builder.append(\"{\");");
         method.addContentLine("builder.append(\"\\\"type\\\": \\\"object\\\", \\\"properties\\\": {\");");
@@ -62,7 +60,7 @@ class McpJsonSchemaCodegen {
         int n = fields.size();
         for (int i = 0; i < n; i++) {
             TypedElementInfo field = fields.get(i);
-            addPropertySchema(method, field, context);
+            addPropertySchema(method, field);
             if (i < n - 1) {
                 method.addContentLine("builder.append(\", \");");
             }
@@ -85,7 +83,52 @@ class McpJsonSchemaCodegen {
         method.addContentLine("return builder.toString();");
     }
 
-    private static void addPropertySchema(Method.Builder method, TypedElementInfo element, CodegenContext context) {
+    private static boolean isPrimitiveJsonSchemaType(TypeName typeName) {
+        return TypeNames.STRING.equals(typeName)
+                || isBoolean(typeName)
+                || isIntegerNumber(typeName)
+                || isRealNumber(typeName);
+    }
+
+    private static String mapTypeName(TypeName typeName) {
+        if (TypeNames.STRING.equals(typeName)) {
+            return "string";
+        }
+        if (isBoolean(typeName)) {
+            return "boolean";
+        }
+        if (isIntegerNumber(typeName)) {
+            return "integer";
+        }
+        if (isRealNumber(typeName)) {
+            return "number";
+        }
+        throw new IllegalArgumentException("Unsupported type: " + typeName);
+    }
+
+    private static boolean isBoolean(TypeName type) {
+        return TypeNames.PRIMITIVE_BOOLEAN.equals(type) || TypeNames.BOXED_BOOLEAN.equals(type);
+    }
+
+    private static boolean isRealNumber(TypeName type) {
+        return TypeNames.BOXED_FLOAT.equals(type)
+                || TypeNames.BOXED_DOUBLE.equals(type)
+                || TypeNames.PRIMITIVE_FLOAT.equals(type)
+                || TypeNames.PRIMITIVE_DOUBLE.equals(type);
+    }
+
+    private static boolean isIntegerNumber(TypeName type) {
+        return TypeNames.BOXED_INT.equals(type)
+                || TypeNames.BOXED_BYTE.equals(type)
+                || TypeNames.BOXED_LONG.equals(type)
+                || TypeNames.BOXED_SHORT.equals(type)
+                || TypeNames.PRIMITIVE_INT.equals(type)
+                || TypeNames.PRIMITIVE_BYTE.equals(type)
+                || TypeNames.PRIMITIVE_LONG.equals(type)
+                || TypeNames.PRIMITIVE_SHORT.equals(type);
+    }
+
+    private void addPropertySchema(Method.Builder method, TypedElementInfo element) {
         TypeName typeName = element.typeName();
         String description = getDescription(element)
                 .map(text -> "\"description\": " + JsonString.create(text) + ", ")
@@ -100,18 +143,14 @@ class McpJsonSchemaCodegen {
             method.addContent("builder.append(")
                     .addContentLiteral("{" + description + "\"type\": \"array\", \"items\": ")
                     .addContentLine(");");
-            addValueSchema(method, itemType, context, "", true);
+            addValueSchema(method, itemType, "", true);
             method.addContentLine("builder.append(\"}\");");
         } else {
-            addValueSchema(method, typeName, context, description, false);
+            addValueSchema(method, typeName, description, false);
         }
     }
 
-    private static void addValueSchema(Method.Builder method,
-                                       TypeName typeName,
-                                       CodegenContext context,
-                                       String description,
-                                       boolean arrayItem) {
+    private void addValueSchema(Method.Builder method, TypeName typeName, String description, boolean arrayItem) {
         if (isPrimitiveJsonSchemaType(typeName)) {
             method.addContent("builder.append(")
                     .addContentLiteral("{" + description + "\"type\": \"" + mapTypeName(typeName) + "\"}")
@@ -150,59 +189,24 @@ class McpJsonSchemaCodegen {
         method.addContentLine(");");
     }
 
-    private static void addDeclaredSchema(Method.Builder method, TypeName typeName) {
-        method.addContent(SERVICES)
-                .addContent(".get(")
-                .addContent(JSON_SCHEMA_PROVIDER)
-                .addContent(".class, ")
-                .addContent(QUALIFIER)
-                .addContent(".createNamed(")
-                .addContent(typeName.genericTypeName())
-                .addContent(".class.getCanonicalName())).jsonSchema()");
+    private void addDeclaredSchema(Method.Builder method, TypeName typeName) {
+        String provider = providerFields.computeIfAbsent(typeName.genericTypeName(), this::addProviderField);
+        method.addContent(provider).addContent(".jsonSchema()");
     }
 
-    private static boolean isPrimitiveJsonSchemaType(TypeName typeName) {
-        return TypeNames.STRING.equals(typeName)
-                || isBoolean(typeName)
-                || isIntegerNumber(typeName)
-                || isRealNumber(typeName);
-    }
-
-    static String mapTypeName(TypeName typeName) {
-        if (TypeNames.STRING.equals(typeName)) {
-            return "string";
-        }
-        if (isBoolean(typeName)) {
-            return "boolean";
-        }
-        if (isIntegerNumber(typeName)) {
-            return "integer";
-        }
-        if (isRealNumber(typeName)) {
-            return "number";
-        }
-        throw new IllegalArgumentException("Unsupported type: " + typeName);
-    }
-
-    static boolean isBoolean(TypeName type) {
-        return TypeNames.PRIMITIVE_BOOLEAN.equals(type) || TypeNames.BOXED_BOOLEAN.equals(type);
-    }
-
-    static boolean isRealNumber(TypeName type) {
-        return TypeNames.BOXED_FLOAT.equals(type)
-                || TypeNames.BOXED_DOUBLE.equals(type)
-                || TypeNames.PRIMITIVE_FLOAT.equals(type)
-                || TypeNames.PRIMITIVE_DOUBLE.equals(type);
-    }
-
-    static boolean isIntegerNumber(TypeName type) {
-        return TypeNames.BOXED_INT.equals(type)
-                || TypeNames.BOXED_BYTE.equals(type)
-                || TypeNames.BOXED_LONG.equals(type)
-                || TypeNames.BOXED_SHORT.equals(type)
-                || TypeNames.PRIMITIVE_INT.equals(type)
-                || TypeNames.PRIMITIVE_BYTE.equals(type)
-                || TypeNames.PRIMITIVE_LONG.equals(type)
-                || TypeNames.PRIMITIVE_SHORT.equals(type);
+    private String addProviderField(TypeName input) {
+        String name = "schemaProvider" + providerFields.size();
+        tool.addField(field -> field.name(name)
+                .type(JSON_SCHEMA_PROVIDER)
+                .accessModifier(AccessModifier.PRIVATE)
+                .isFinal(true)
+                .addContent(SERVICES).addContent(".firstNamed(")
+                .addContent(JSON_SCHEMA_PROVIDER).addContent(".class, ")
+                .addContent(input).addContentLine(".class.getCanonicalName())")
+                .increaseContentPadding()
+                .addContent(".orElseThrow(() -> new IllegalStateException(")
+                .addContentLiteral("Missing tool input schema provider for " + input.fqName())
+                .addContent("))"));
+        return name;
     }
 }

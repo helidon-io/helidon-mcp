@@ -146,6 +146,10 @@ and Helidon JSON binding deserializes it. If the enum’s schema describes a JSO
 for the enum that reads that object. For `Collection<Flavor>`, `List<Flavor>`, or `Flavor[]`, clients send
 an array of constant names such as `["SE", "MP"]`. An explicit `@JsonSchema.Schema` on the enum also applies to the items.
 
+When a tool input uses a declared schema, Helidon resolves its `JsonSchemaProvider` as it registers the tool at server
+startup. You can use a generated provider or register your own under the input type's canonical name. If the registry
+has no matching provider, startup fails with the name of the input type.
+
 The value a tool receives for an unset optional enum depends on how the client sends the argument.
 
 | Optional parameter | Property omitted | Explicit JSON `null` |

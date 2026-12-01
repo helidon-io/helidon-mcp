@@ -23,6 +23,7 @@ import java.util.stream.Collectors;
 
 import io.helidon.common.GenericType;
 import io.helidon.extensions.mcp.server.Mcp;
+import io.helidon.extensions.mcp.tests.declarative.model.ReservedOption;
 import io.helidon.json.JsonParser;
 import io.helidon.json.binding.JsonDeserializer;
 import io.helidon.json.schema.JsonSchema;
@@ -86,11 +87,6 @@ class McpEnumInputsServer {
     }
 
     enum EmptyOption {
-    }
-
-    @JsonSchema.Schema
-    @JsonSchema.Title("Reserved option")
-    enum ReservedOption {
     }
 
     enum HelidonFlavor {
