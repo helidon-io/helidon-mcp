@@ -254,7 +254,7 @@ class McpOptionalInputsTest {
     void bindsMissingOptionalNumbers() {
         JsonObject result = call("/optional-inputs", "numbers", JsonObject.empty());
 
-        assertThat(text(result), is("Optional.empty|Optional.empty|Optional.empty|Optional.empty|Optional.empty"));
+        assertThat(text(result), is("missing|missing|missing|missing|missing"));
     }
 
     @Test
@@ -265,7 +265,7 @@ class McpOptionalInputsTest {
 
         JsonObject result = call("/optional-inputs", "numbers", input);
 
-        assertThat(text(result), is("Optional[1]|Optional[2]|Optional[3]|Optional[4.5]|Optional[6.5]"));
+        assertThat(text(result), is("1|2|3|4.5|6.5"));
     }
 
     @Test

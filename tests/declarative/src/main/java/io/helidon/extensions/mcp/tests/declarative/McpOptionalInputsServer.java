@@ -68,7 +68,11 @@ class McpOptionalInputsServer {
                    Optional<Long> large,
                    Optional<Float> decimal,
                    Optional<Double> precise) {
-        return small + "|" + medium + "|" + large + "|" + decimal + "|" + precise;
+        return String.join("|", small.map(value -> Byte.toString(value)).orElse("missing"),
+                           medium.map(value -> Short.toString(value)).orElse("missing"),
+                           large.map(value -> Long.toString(value)).orElse("missing"),
+                           decimal.map(value -> Float.toString(value)).orElse("missing"),
+                           precise.map(value -> Double.toString(value)).orElse("missing"));
     }
 
     @Mcp.Tool("Preserve existing argument fallbacks")
