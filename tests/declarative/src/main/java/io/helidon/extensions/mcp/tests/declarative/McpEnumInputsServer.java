@@ -71,6 +71,11 @@ class McpEnumInputsServer {
         return deployment == null ? "unspecified" : deployment.name();
     }
 
+    @Mcp.Tool("Describe the supplied deployment")
+    String requiredDeployment(@Mcp.Required Deployment primary) {
+        return deployment(primary);
+    }
+
     @Mcp.Tool("Select deployment environments")
     String deploymentList(List<Deployment> deployments) {
         return deployments.stream().map(Deployment::name).collect(Collectors.joining(","));
