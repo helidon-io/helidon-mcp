@@ -155,6 +155,27 @@ class McpSchemaProviderTest {
                   () -> assertThat(repeated.value("items").orElseThrow(), is(expectedItem)));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "[]", "null", "\"false\""})
+    void rejectsInvalidSchemaRootDuringRegistration(String schema) {
+        var failure = assertThrows(IllegalStateException.class, () -> toolsForDeploymentSchema(schema));
+
+        assertThat(failure.getMessage(), is("Expected an object or boolean schema for "
+                                                    + McpEnumInputsServer.Deployment.class.getCanonicalName()));
+    }
+
+    @Test
+    void rejectsAnonymousProviderWithAnIncompatibleDialectDuringRegistration() {
+        String schema = """
+                {"$schema":"http://json-schema.org/draft-04/schema#","minimum":0,"exclusiveMinimum":true}
+                """;
+
+        var failure = assertThrows(IllegalStateException.class, () -> toolsForDeploymentSchema(schema));
+
+        assertThat(failure.getMessage(), is("Cannot embed anonymous schema with dialect http://json-schema.org/draft-04/schema#"
+                                                    + " for " + McpEnumInputsServer.Deployment.class.getCanonicalName()));
+    }
+
     private static JsonArray toolsForDeploymentSchema(String declaredSchema) {
         var provider = new HandWrittenSchema() {
             @Override
