@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 import io.helidon.common.LazyValue;
 import io.helidon.common.media.type.MediaType;
@@ -27,15 +28,13 @@ import io.helidon.json.JsonObject;
 import io.helidon.jsonrpc.core.JsonRpcParams;
 
 class McpResourceTemplate implements McpResource {
-    private static final Pattern VARIABLE = Pattern.compile("\\{(\\w+(?:\\.\\w+)*)}");
+    private static final Pattern TEMPLATE_BRACE = Pattern.compile("\\{(\\w+(?:\\.\\w+)*)}|[{}]");
 
     private final McpResource delegate;
-    private final List<String> variables;
-    private final LazyValue<Pattern> pattern;
+    private final LazyValue<TemplatePattern> pattern;
 
     McpResourceTemplate(McpResource resource) {
         this.delegate = resource;
-        this.variables = new ArrayList<>();
         this.pattern = LazyValue.create(() -> createPattern(resource.uri()));
     }
 
@@ -75,29 +74,40 @@ class McpResourceTemplate implements McpResource {
     }
 
     boolean matches(String uri) {
-        return pattern.get().matcher(uri).matches();
+        return pattern.get().regex().matcher(uri).matches();
     }
 
     McpParameters parameters(JsonRpcParams params, String uri) {
         JsonObject.Builder builder = JsonObject.builder();
-        Matcher matcher = pattern.get().matcher(uri);
+        TemplatePattern template = pattern.get();
+        Matcher matcher = template.regex().matcher(uri);
         if (matcher.matches()) {
             for (int i = 0; i < matcher.groupCount(); i++) {
-                builder.set(variables.get(i), matcher.group(i + 1));
+                builder.set(template.variables().get(i), matcher.group(i + 1));
             }
         }
         JsonObject parameters = builder.build();
         return new McpParameters(JsonRpcParams.create(parameters));
     }
 
-    private Pattern createPattern(String uri) {
-        Matcher matcher = VARIABLE.matcher(uri);
+    private static TemplatePattern createPattern(String uri) {
+        Matcher matcher = TEMPLATE_BRACE.matcher(uri);
+        List<String> variables = new ArrayList<>();
         StringBuilder regex = new StringBuilder();
+        int start = 0;
         while (matcher.find()) {
-            variables.add(matcher.group(1));
-            matcher.appendReplacement(regex, "([^/]+)");
+            String variable = matcher.group(1);
+            if (variable == null) {
+                throw new PatternSyntaxException("Invalid template variable", uri, matcher.start());
+            }
+            variables.add(variable);
+            regex.append(Pattern.quote(uri.substring(start, matcher.start()))).append("([^/]+)");
+            start = matcher.end();
         }
-        matcher.appendTail(regex);
-        return Pattern.compile(regex.toString());
+        regex.append(Pattern.quote(uri.substring(start)));
+        return new TemplatePattern(Pattern.compile(regex.toString()), variables);
+    }
+
+    private record TemplatePattern(Pattern regex, List<String> variables) {
     }
 }

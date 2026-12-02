@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 class McpResourceTemplateParameterTest {
     private final McpResourceConfig.Builder builder = McpResourceConfig.builder()
@@ -51,6 +52,19 @@ class McpResourceTemplateParameterTest {
 
         assertThat(parameters.get("foo").asString().get(), is("foo"));
         assertThat(parameters.get("bar").asString().get(), is("bar"));
+    }
+
+    @Test
+    void extractsVariablesSeparatedByALiteralDot() {
+        var resource = builder.uri("manuals://documents/{document.id}.{extension}").build();
+        var template = new McpResourceTemplate(new McpResourceImpl(resource));
+
+        var params = JsonRpcParams.create(JsonObject.empty());
+        McpParameters parameters = template.parameters(params, "manuals://documents/report.pdf");
+
+        assertAll(() -> assertThat(parameters.get("document.id").asString().get(), is("report")),
+                  () -> assertThat(parameters.get("extension").asString().get(), is("pdf")),
+                  () -> assertThat(template.matches("manuals://documents/reportXpdf"), is(false)));
     }
 
     @Test

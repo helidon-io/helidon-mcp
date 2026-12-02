@@ -21,10 +21,12 @@ import java.util.regex.PatternSyntaxException;
 import io.helidon.common.media.type.MediaTypes;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.startsWith;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class McpResourceTemplatePathMatchingTest {
     private final McpResourceConfig.Builder builder = McpResourceConfig.builder()
@@ -68,23 +70,12 @@ class McpResourceTemplatePathMatchingTest {
         assertThat(template.matches("https:/foo-bar/bar/foo"), is(false));
     }
 
-    @Test
-    void testWrongVariablePath() {
-        var resource = builder.uri("https://{path/path1}").build();
-        try {
-            McpResourceTemplate template = new McpResourceTemplate(new McpResourceImpl(resource));
-        } catch (PatternSyntaxException e) {
-            assertThat(e.getMessage(), startsWith("Illegal repetition near index 9"));
-        }
-    }
+    @ParameterizedTest
+    @ValueSource(strings = {"https://{path/path1}", "https://{path/path1"})
+    void rejectsMalformedTemplate(String uri) {
+        var resource = builder.uri(uri).build();
+        var template = new McpResourceTemplate(new McpResourceImpl(resource));
 
-    @Test
-    void testWrongPath() {
-        var resource = builder.uri("https://{path/path1").build();
-        try {
-            McpResourceTemplate template = new McpResourceTemplate(new McpResourceImpl(resource));
-        } catch (PatternSyntaxException e) {
-            assertThat(e.getMessage(), startsWith("Illegal repetition near index 9"));
-        }
+        assertThrows(PatternSyntaxException.class, () -> template.matches("https://foo"));
     }
 }
