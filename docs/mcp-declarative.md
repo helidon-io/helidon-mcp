@@ -101,6 +101,9 @@ or reusing a server session. Because request-to-request session state is not kep
 - Client capabilities are normally negotiated during initialization; if a client skips this phase, capability-dependent
   features will be unavailable.
 
+For clients that read SSE responses directly, see the [stateless mode guide](mcp.md#stateless-mode)
+for how the protocol version header affects the first event.
+
 ### Icons
 
 Servers, tools, prompts, resources, and resource templates can expose one or more icons to clients using the
