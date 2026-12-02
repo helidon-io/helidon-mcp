@@ -21,8 +21,6 @@ import java.util.regex.PatternSyntaxException;
 import io.helidon.common.media.type.MediaTypes;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
@@ -70,9 +68,27 @@ class McpResourceTemplatePathMatchingTest {
         assertThat(template.matches("https:/foo-bar/bar/foo"), is(false));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"https://{path/path1}", "https://{path/path1", "https://{path%2}", "https://{path%GG}"})
-    void rejectsMalformedTemplate(String uri) {
+    @Test
+    void rejectsSlashInVariableName() {
+        assertMalformedTemplate("https://{path/path1}");
+    }
+
+    @Test
+    void rejectsUnclosedVariable() {
+        assertMalformedTemplate("https://{path");
+    }
+
+    @Test
+    void rejectsIncompletePercentEncoding() {
+        assertMalformedTemplate("https://{path%2}");
+    }
+
+    @Test
+    void rejectsNonHexPercentEncoding() {
+        assertMalformedTemplate("https://{path%GG}");
+    }
+
+    private void assertMalformedTemplate(String uri) {
         var resource = builder.uri(uri).build();
         var template = new McpResourceTemplate(new McpResourceImpl(resource));
 
