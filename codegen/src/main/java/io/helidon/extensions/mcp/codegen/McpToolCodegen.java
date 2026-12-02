@@ -118,40 +118,21 @@ class McpToolCodegen {
             addArgumentError(builder, "Missing required argument: " + parameter.elementName());
         }
         TypeName valueType = optionalValueType(parameter);
-        String valueName = "value_" + parameter.elementName();
-        builder.addContent("var ")
-                .addContent(valueName)
-                .addContent(" = request.arguments().get(")
-                .addContentLiteral(parameter.elementName())
-                .addContentLine(");");
-        TypeName itemType = valueType;
-        int arrayDepth = 0;
-        while (McpJsonSchemaCodegen.isCollection(itemType)) {
-            itemType = itemType.typeArguments().getFirst();
-            arrayDepth++;
-        }
-        if (arrayDepth > 0 && McpJsonSchemaCodegen.isIntegerNumber(itemType)) {
-            builder.addContent("if (" + valueName + ".isPresent() && !" + valueName + ".matchesIntegerRange(")
-                    .addContent(itemType)
-                    .addContent(".MIN_VALUE, ")
-                    .addContent(itemType)
-                    .addContentLine(".MAX_VALUE, " + arrayDepth + ")) {");
-            addArgumentError(builder, "Invalid integer argument: " + parameter.elementName());
-        }
         builder.addContent(parameter.typeName())
                 .addContentLine(" " + argumentName + ";")
                 .addContentLine("try {")
-                .addContent(argumentName + " = " + valueName);
+                .addContent(argumentName + " = request.arguments().get(")
+                .addContentLiteral(parameter.elementName())
+                .addContent(").asToolArgument(");
         if (valueType.typeArguments().isEmpty()) {
-            builder.addContent(".asToolArgument(")
-                    .addContent(valueType)
+            builder.addContent(valueType)
                     .addContentLine(".class);");
         } else {
-            builder.addContent(".as(new ")
+            builder.addContent("new ")
                     .addContent(TypeNames.GENERIC_TYPE)
                     .addContent("<")
                     .addContent(valueType)
-                    .addContentLine(">() { }).asOptional();");
+                    .addContentLine(">() { });");
         }
         builder.addContent("}")
                 .addContentLine(" catch (IllegalArgumentException _) {");

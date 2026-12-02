@@ -16,6 +16,8 @@
 
 package io.helidon.extensions.mcp.server;
 
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -113,19 +115,6 @@ public final class McpParameters {
             return EMPTY;
         }
         throw new IllegalStateException("Cannot get " + value.type() + " as an object");
-    }
-
-    /**
-     * Test the shape and integer bounds of a supplied tool argument before binding it.
-     *
-     * @param minimum inclusive minimum
-     * @param maximum inclusive maximum
-     * @param arrayDepth number of array levels enclosing each integer, zero for a scalar
-     * @return whether the argument matches the expected shape and bounds
-     */
-    @Api.Internal
-    public boolean matchesIntegerRange(long minimum, long maximum, int arrayDepth) {
-        return matchesIntegerRange(value, minimum, maximum, arrayDepth);
     }
 
     /**
@@ -385,6 +374,20 @@ public final class McpParameters {
     }
 
     /**
+     * Bind an optional declarative tool argument with a parameterized value type.
+     *
+     * @param type declared value type
+     * @param <T> value type
+     * @return the bound value, or empty for a missing or null argument
+     * @throws IllegalArgumentException if the value cannot be bound to the declared type
+     */
+    @Api.Internal
+    public <T> Optional<T> asToolArgument(GenericType<T> type) {
+        Objects.requireNonNull(type, "type is null");
+        return isEmpty() ? Optional.empty() : Optional.of(type.cast(bindToolValue(type.type())));
+    }
+
+    /**
      * Get optional value of the parameter as the mapping class using Helidon JSON binding.
      * Custom types must have a Helidon JSON converter, for example by annotating
      * the type with {@link Json.Entity} and enabling Helidon JSON code generation.
@@ -434,6 +437,22 @@ public final class McpParameters {
                 : Optional.empty();
     }
 
+    private static Object toolValue(JsonValue value, Type type) {
+        if (type instanceof Class<?> valueClass && Number.class.isAssignableFrom(valueClass)) {
+            return toolValue(value, valueClass);
+        }
+        if (type instanceof ParameterizedType listType && listType.getRawType() == List.class) {
+            JsonArray array = value.asArray();
+            Type itemType = listType.getActualTypeArguments()[0];
+            List<Object> items = new ArrayList<>(array.size());
+            for (JsonValue item : array.values()) {
+                items.add(toolValue(item, itemType));
+            }
+            return items;
+        }
+        return McpJsonBinding.deserialize(value, GenericType.create(type));
+    }
+
     private static Object toolValue(JsonValue value, Class<?> type) {
         return switch (type.getName()) {
             case "java.lang.String" -> value.asString().value();
@@ -448,28 +467,12 @@ public final class McpParameters {
         };
     }
 
-    private static boolean matchesIntegerRange(JsonValue value, long minimum, long maximum, int arrayDepth) {
-        if (arrayDepth > 0) {
-            return value instanceof JsonArray array
-                    && array.values().stream().allMatch(item -> matchesIntegerRange(item, minimum, maximum, arrayDepth - 1));
-        }
-        if (!(value instanceof JsonNumber number)) {
-            return false;
-        }
-        try {
-            long integer = number.bigDecimalValue().longValueExact();
-            return integer >= minimum && integer <= maximum;
-        } catch (ArithmeticException _) {
-            return false;
-        }
-    }
-
     @SuppressWarnings("unchecked")
     private static <T> OptionalValue<T> empty() {
         return (OptionalValue<T>) EMPTY_VALUE;
     }
 
-    private Object bindToolValue(Class<?> type) {
+    private Object bindToolValue(Type type) {
         try {
             return toolValue(value, type);
         } catch (JsonException | ArithmeticException e) {
