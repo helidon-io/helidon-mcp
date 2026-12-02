@@ -31,6 +31,7 @@ import io.helidon.common.types.ElementKind;
 import io.helidon.common.types.TypeName;
 import io.helidon.common.types.TypeNames;
 import io.helidon.common.types.TypedElementInfo;
+import io.helidon.json.JsonBoolean;
 import io.helidon.json.JsonObject;
 import io.helidon.json.JsonParser;
 import io.helidon.json.JsonString;
@@ -215,23 +216,28 @@ class McpJsonSchemaCodegen {
     private void addEnumItemBuilder(Method.Builder method, TypeName typeName) {
         method.addContent("var item = ").addContent(JsonObject.class)
                 .addContentLine(".builder();");
-        if (scalarInputs.contains(typeName)) {
+        method.addContent("if (schema instanceof ").addContent(JsonObject.class).addContentLine(" declared) {");
+        boolean mixed = scalarInputs.contains(typeName);
+        if (mixed) {
             // Mixed tools bind scalar values through the provider and collection items by Java constant name.
-            method.addContent("if (schema instanceof ").addContent(JsonObject.class).addContentLine(" declared) {");
             addStringItemKeywords(method);
-            method.addContentLine("}");
         } else if (embeddedEnumTypes.add(typeName)) {
-            method.addContentLine("item.from(schema.asObject());");
+            method.addContentLine("item.from(declared);");
         } else {
             // The first collection item owns the provider's resource ID.
-            method.addContentLine("var declared = schema.asObject();")
-                    .addContentLine("if (declared.containsKey(\"$id\")) {")
+            method.addContentLine("if (declared.containsKey(\"$id\")) {")
                     .addContentLine("item.set(\"$ref\", declared.stringValue(\"$id\").orElseThrow());");
             addStringItemKeywords(method);
             method.addContent("}").addContentLine(" else {")
                     .addContentLine("item.from(declared);")
                     .addContentLine("}");
         }
+        if (!mixed) {
+            method.addContent("}").addContent(" else if (").addContent(JsonBoolean.class)
+                    .addContentLine(".FALSE.equals(schema)) {")
+                    .addContent("item.set(\"not\", ").addContent(JsonObject.class).addContentLine(".empty());");
+        }
+        method.addContentLine("}");
     }
 
     private void addNestedSchema(Method.Builder method, TypeName typeName) {
