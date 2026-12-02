@@ -19,6 +19,7 @@ package io.helidon.extensions.mcp.server;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -441,7 +442,8 @@ public final class McpParameters {
         if (type instanceof Class<?> valueClass && Number.class.isAssignableFrom(valueClass)) {
             return toolValue(value, valueClass);
         }
-        if (type instanceof ParameterizedType listType && listType.getRawType() == List.class) {
+        if (type instanceof ParameterizedType listType
+                && (listType.getRawType() == List.class || listType.getRawType() == Collection.class)) {
             JsonArray array = value.asArray();
             Type itemType = listType.getActualTypeArguments()[0];
             List<Object> items = new ArrayList<>(array.size());

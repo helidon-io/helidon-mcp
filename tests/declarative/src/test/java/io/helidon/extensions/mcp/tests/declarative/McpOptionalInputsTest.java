@@ -326,6 +326,19 @@ class McpOptionalInputsTest {
         assertThat(schema, is(expected));
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "{} | missing", "{\"values\":null} | missing", "{\"values\":[]} | []",
+            "{\"values\":[\"first\",\"second\"]} | [first, second]"
+    })
+    void bindsDeclaredCollection(String arguments, String expected) {
+        var validation = validate("declaredCollection", arguments);
+        JsonObject result = call("/optional-inputs", "declaredCollection", JsonParser.create(arguments).readJsonObject());
+
+        assertAll(() -> assertThat(validation.errorMessage(), validation.valid(), is(true)),
+                  () -> assertThat(text(result), is(expected)));
+    }
+
     @Test
     void generatesSchemaForOptionalCollection() {
         JsonObject expected = JsonParser.create("""
