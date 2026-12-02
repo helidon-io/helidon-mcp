@@ -32,6 +32,7 @@ import java.util.function.Function;
 import io.helidon.builder.api.RuntimeType;
 import io.helidon.common.mapper.OptionalValue;
 import io.helidon.config.Config;
+import io.helidon.http.HeaderName;
 import io.helidon.http.HeaderNames;
 import io.helidon.http.HeaderValues;
 import io.helidon.http.Status;
@@ -84,6 +85,7 @@ import static io.helidon.jsonrpc.core.JsonRpcError.INVALID_REQUEST;
 public final class McpServerFeature implements HttpFeature, RuntimeType.Api<McpServerConfig> {
     private static final int RESOURCE_NOT_FOUND_CODE = -32002;
     private static final String DEFAULT_OIDC_METADATA_URI = "/.well-known/openid-configuration";
+    private static final HeaderName LAST_EVENT_ID = HeaderNames.create("Last-Event-ID");
     private static final System.Logger LOGGER = System.getLogger(McpServerFeature.class.getName());
 
     private final String endpoint;
@@ -273,15 +275,16 @@ public final class McpServerFeature implements HttpFeature, RuntimeType.Api<McpS
     }
 
     private void sse(ServerRequest request, ServerResponse response) {
-        // check if using streamable http
-        if (request.headers().contains(SESSION_ID_HEADER)) {
-            Optional<McpSession> session = findSession(request);
-            if (session.isEmpty()) {
+        boolean hasSessionId = request.headers().contains(SESSION_ID_HEADER);
+        if (hasSessionId || request.headers().contains(LAST_EVENT_ID)) {
+            if (hasSessionId && findSession(request).isEmpty()) {
                 response.status(Status.NOT_FOUND_404).send();
                 return;
             }
-            // streamable HTTP and active session
-            response.status(Status.METHOD_NOT_ALLOWED_405).send();
+            // Streamable HTTP supports POST responses but cannot resume an SSE stream via GET.
+            response.status(Status.METHOD_NOT_ALLOWED_405)
+                    .header(HeaderNames.ALLOW, "POST, DELETE")
+                    .send();
         } else {
             String sessionId = UUID.randomUUID().toString();
             McpTransportManager manager = new McpSsePostTransportManager(endpoint, sessionId);

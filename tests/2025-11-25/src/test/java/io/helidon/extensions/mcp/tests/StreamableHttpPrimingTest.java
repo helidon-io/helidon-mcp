@@ -88,6 +88,20 @@ class StreamableHttpPrimingTest {
         primingId(events);
     }
 
+    @Test
+    void rejectsStatelessStreamResumption() {
+        String eventId = primingId(progressEvents(1, VERSION));
+
+        try (var response = client.get()
+                .header(HeaderNames.ACCEPT, "text/event-stream")
+                .header(VERSION)
+                .header(HeaderValues.create("Last-Event-ID", eventId))
+                .keepAlive(false)
+                .request()) {
+            assertThat(response.status(), is(Status.METHOD_NOT_ALLOWED_405));
+        }
+    }
+
     private static String primingId(List<String> events) {
         assertThat(events, hasSize(3));
         var fields = events.getFirst().lines().toList();
