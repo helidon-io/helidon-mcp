@@ -28,6 +28,7 @@ import io.helidon.common.types.TypedElementInfo;
 
 import org.junit.jupiter.api.Test;
 
+import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_PARAMETERS;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_RESOURCE;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_TEMPLATE_PARAM;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -39,13 +40,23 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class McpResourceCodegenTest {
     @Test
     void reportsUnknownTemplateParamOnParameter() {
+        assertInvalidTemplateParam(TypeNames.STRING, "documentID",
+                                   "Unknown template variable 'documentID' in URI docs://{documentId}");
+    }
+
+    @Test
+    void rejectsTemplateParamOnInjectedParameters() {
+        assertInvalidTemplateParam(MCP_PARAMETERS, "documentId", "@Mcp.TemplateParam requires a String parameter");
+    }
+
+    private static void assertInvalidTemplateParam(TypeName type, String alias, String message) {
         String uri = "docs://{documentId}";
         var parameterOrigin = new Object();
         var parameter = TypedElementInfo.builder()
                 .kind(ElementKind.PARAMETER)
                 .elementName("id")
-                .typeName(TypeNames.STRING)
-                .addAnnotation(Annotation.create(MCP_TEMPLATE_PARAM, "documentID"))
+                .typeName(type)
+                .addAnnotation(Annotation.create(MCP_TEMPLATE_PARAM, alias))
                 .originatingElement(parameterOrigin)
                 .build();
         var resource = TypedElementInfo.builder()
@@ -67,7 +78,7 @@ class McpResourceCodegenTest {
         var error = assertThrows(CodegenException.class, () -> generator.generate(ClassModel.builder(), server));
 
         assertAll(
-                () -> assertThat(error.getMessage(), is("Unknown template variable 'documentID' in URI " + uri)),
+                () -> assertThat(error.getMessage(), is(message)),
                 () -> assertThat(error.originatingElement().orElseThrow(), sameInstance(parameterOrigin)));
     }
 }

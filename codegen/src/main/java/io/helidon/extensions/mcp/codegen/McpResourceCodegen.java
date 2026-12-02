@@ -183,9 +183,15 @@ class McpResourceCodegen {
         List<String> templateVariables = TEMPLATE_VARIABLE.matcher(uri).results().map(match -> match.group(1)).toList();
         for (TypedElementInfo parameter : element.parameterArguments()) {
             var alias = parameter.findAnnotation(MCP_TEMPLATE_PARAM).flatMap(Annotation::value);
-            if (alias.isPresent() && !templateVariables.contains(alias.get())) {
-                throw new CodegenException("Unknown template variable '" + alias.get() + "' in URI " + uri,
-                                           parameter.originatingElementValue());
+            if (alias.isPresent()) {
+                if (!TypeNames.STRING.equals(parameter.typeName())) {
+                    throw new CodegenException("@Mcp.TemplateParam requires a String parameter",
+                                               parameter.originatingElementValue());
+                }
+                if (!templateVariables.contains(alias.get())) {
+                    throw new CodegenException("Unknown template variable '" + alias.get() + "' in URI " + uri,
+                                               parameter.originatingElementValue());
+                }
             }
             if (isMcpType(parameters, parameter)) {
                 continue;

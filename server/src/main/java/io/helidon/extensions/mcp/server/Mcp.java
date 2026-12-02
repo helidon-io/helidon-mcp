@@ -392,6 +392,7 @@ public final class Mcp {
 
     /**
      * Binds a {@link String} parameter of a {@link Resource} method to a named variable in its URI template.
+     * Annotation processing reports an error on a parameter of any other type.
      * Unannotated string parameters bind by their Java parameter names.
      */
     @Target(PARAMETER)
