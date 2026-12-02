@@ -91,6 +91,11 @@ class McpEnumInputsServer {
         return Arrays.stream(deployments).map(Deployment::name).collect(Collectors.joining(","));
     }
 
+    @Mcp.Tool("Select deployment environments by name")
+    String deploymentVarargs(Deployment... deployments) {
+        return deploymentArray(deployments);
+    }
+
     @Mcp.Tool("Report the supplied options")
     String emptyOptions(EmptyOption option, EmptyOption[] options, List<ReservedOption> reserved) {
         return (option == null ? "unspecified" : option.name()) + "," + Arrays.toString(options) + "," + reserved;

@@ -221,7 +221,7 @@ class McpEnumInputsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"deploymentList", "deploymentArray"})
+    @ValueSource(strings = {"deploymentList", "deploymentArray", "deploymentVarargs"})
     void preservesExplicitEnumItemSchema(String tool) {
         JsonObject items = schema(tool).objectValue("properties").orElseThrow()
                 .objectValue("deployments").orElseThrow().objectValue("items").orElseThrow();
@@ -235,13 +235,14 @@ class McpEnumInputsTest {
                                    is(JsonArray.createStrings(List.of("DEVELOPMENT", "PRODUCTION")))));
     }
 
-    @Test
-    void bindsSecondEnumList() {
+    @ParameterizedTest
+    @ValueSource(strings = {"deploymentList", "deploymentArray", "deploymentVarargs"})
+    void bindsDeploymentNames(String tool) {
         JsonObject input = JsonParser.create("""
                 {"deployments":["PRODUCTION","DEVELOPMENT"]}
                 """).readJsonObject();
 
-        JsonObject result = call("deploymentList", input);
+        JsonObject result = call(tool, input);
 
         assertThat(text(result), is("PRODUCTION,DEVELOPMENT"));
     }
