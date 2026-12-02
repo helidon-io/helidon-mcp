@@ -175,6 +175,12 @@ has no matching provider, startup fails with the name of the input type.
 An anonymous provider schema inherits Draft 2020-12 from the enclosing tool schema. If it declares another dialect,
 registration fails with the dialect and input type so the provider can supply a compatible schema.
 
+At registration, Helidon checks each Java constant name against the advertised item schema for provider-backed enum
+collections and checks whether each required provider-backed scalar enum accepts null. This includes references
+within the tool schema and composed rules such as `allOf`. A direct
+`tools/call` returns a tool error if a supplied name is excluded. Schema resources used for these checks must be
+available within the tool schema; the validator does not retrieve external documents.
+
 The value a tool receives for an unset optional enum depends on how the client sends the argument.
 
 | Optional parameter | Property omitted | Explicit JSON `null` |
@@ -185,8 +191,8 @@ The value a tool receives for an unset optional enum depends on how the client s
 | `List` or `Collection` of enums | Empty list | Tool error |
 
 Omitting an enum parameter marked `@Mcp.Required` produces a tool error. A supplied JSON `null` counts as present.
-A scalar enum with a declared schema passes it to the tool as Java `null`; enums bound by name and enum collections
-reject an explicit null.
+A required scalar enum with a declared schema passes it to the tool as Java `null` only if its advertised property
+schema accepts null. Enums bound by name and enum collections reject an explicit null.
 
 Tools are automatically registered when defined within a server class. You can inject `McpToolRequest` as a
 parameter to your tool method. It extends `McpRequest` and provides access to the `McpTool` instance via the `tool()` method.

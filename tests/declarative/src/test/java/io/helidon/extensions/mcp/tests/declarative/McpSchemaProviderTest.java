@@ -41,6 +41,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -164,6 +165,34 @@ class McpSchemaProviderTest {
                                                     + McpEnumInputsServer.Deployment.class.getCanonicalName()));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"^[^]+$", "^[A&&PRODUCTION]+$", "^PR(O)DUCTI\\1N$"})
+    void acceptsEnumNamesMatchingEcmaScriptPatterns(String pattern) {
+        String schema = JsonObject.builder().set("type", "string").set("pattern", pattern).build().toString();
+        var server = deploymentServer(schema).build().start();
+        try {
+            var client = JsonRpcClient.create(config -> config.baseUri("http://localhost:" + server.port() + "/enum-inputs"));
+            JsonObject arguments = JsonParser.create("{\"deployments\":[\"PRODUCTION\"]}").readJsonObject();
+
+            JsonObject result = callTool(client, "deploymentList", arguments);
+
+            assertThat(resultText(result), is("PRODUCTION"));
+        } finally {
+            server.stop();
+        }
+    }
+
+    @Test
+    void rejectsUnresolvedProviderReferencesDuringRegistration() {
+        String schema = """
+                {"type":"string","$ref":"https://example.invalid/external"}
+                """;
+
+        var error = assertThrows(IllegalArgumentException.class, () -> deploymentServer(schema).build());
+
+        assertThat(error.getMessage(), containsString("Cannot validate"));
+    }
+
     @Test
     void rejectsAnonymousProviderWithAnIncompatibleDialectDuringRegistration() {
         String schema = """
@@ -191,6 +220,102 @@ class McpSchemaProviderTest {
                       () -> assertThat(resultText(supplied), is("unspecified")),
                       () -> assertThat(omitted.booleanValue("isError").orElseThrow(), is(true)),
                       () -> assertThat(resultText(omitted), is("Invalid argument 'primary': Value is required")));
+        } finally {
+            server.stop();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"deploymentList", "deploymentArray", "deploymentVarargs"})
+    void rejectsNamesExcludedByThePublishedItemSchema(String tool) {
+        var server = deploymentServer("""
+                {"type":"string","enum":["PRODUCTION"],"pattern":"^PROD"}
+                """).build().start();
+        try {
+            var client = JsonRpcClient.create(config -> config.baseUri("http://localhost:" + server.port() + "/enum-inputs"));
+            JsonObject invalid = JsonParser.create("""
+                    {"deployments":["DEVELOPMENT"]}
+                    """).readJsonObject();
+            JsonObject valid = JsonParser.create("""
+                    {"deployments":["PRODUCTION"]}
+                    """).readJsonObject();
+
+            JsonObject rejected = callTool(client, tool, invalid);
+            JsonObject accepted = callTool(client, tool, valid);
+
+            assertAll(() -> assertThat(resultText(accepted), is("PRODUCTION")),
+                      () -> assertThat(resultText(rejected), is("Invalid argument 'deployments': "
+                                                                       + "Value excluded by the item schema: DEVELOPMENT")),
+                      () -> assertThat(rejected.booleanValue("isError").orElse(false), is(true)));
+        } finally {
+            server.stop();
+        }
+    }
+
+    @Test
+    void validatesReferencesInTheFullToolSchema() {
+        var server = deploymentServer("""
+                {"$id":"https://example.com/names","type":"string","$defs":{"name":{"pattern":"^PRO"}},
+                 "allOf":[{"$ref":"#/$defs/name"}]}
+                """).build().start();
+        try {
+            var client = JsonRpcClient.create(config -> config.baseUri("http://localhost:" + server.port() + "/enum-inputs"));
+            JsonObject invalid = JsonParser.create("""
+                    {"primary":[],"fallback":["DEVELOPMENT"]}
+                    """).readJsonObject();
+            JsonObject valid = JsonParser.create("""
+                    {"primary":["PRODUCTION"],"fallback":["PRODUCTION"]}
+                    """).readJsonObject();
+            JsonObject mixed = JsonParser.create("""
+                    {"alternatives":["DEVELOPMENT"]}
+                    """).readJsonObject();
+
+            JsonObject rejected = callTool(client, "deploymentGroups", invalid);
+            JsonObject accepted = callTool(client, "deploymentGroups", valid);
+            JsonObject independent = callTool(client, "deploymentPlan", mixed);
+
+            assertAll(() -> assertThat(rejected.booleanValue("isError").orElse(false), is(true)),
+                      () -> assertThat(resultText(accepted), is("PRODUCTION:PRODUCTION")),
+                      () -> assertThat(resultText(independent), is("unspecified:DEVELOPMENT")));
+        } finally {
+            server.stop();
+        }
+    }
+
+    @Test
+    void validatesFalseItemSchemaWithoutRejectingEmptyCollections() {
+        var server = deploymentServer("false").build().start();
+        try {
+            var client = JsonRpcClient.create(config -> config.baseUri("http://localhost:" + server.port() + "/enum-inputs"));
+            JsonObject nonEmpty = JsonParser.create("{\"deployments\":[\"PRODUCTION\"]}").readJsonObject();
+            JsonObject empty = JsonParser.create("{\"deployments\":[]}").readJsonObject();
+
+            JsonObject rejected = callTool(client, "deploymentList", nonEmpty);
+            JsonObject accepted = callTool(client, "deploymentList", empty);
+
+            assertAll(() -> assertThat(rejected.booleanValue("isError").orElse(false), is(true)),
+                      () -> assertThat(resultText(accepted), is("")));
+        } finally {
+            server.stop();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"type\":\"object\"}",
+            """
+                    {"$id":"https://example.com/object","$defs":{"value":{"type":"object"}},"$ref":"#/$defs/value"}
+                    """
+    })
+    void rejectsExplicitNullForNonNullableRequiredScalar(String schema) {
+        var server = deploymentServer(schema).build().start();
+        try {
+            var client = JsonRpcClient.create(config -> config.baseUri("http://localhost:" + server.port() + "/enum-inputs"));
+            JsonObject arguments = JsonParser.create("{\"primary\":null}").readJsonObject();
+
+            JsonObject result = callTool(client, "requiredDeployment", arguments);
+
+            assertThat(result.booleanValue("isError").orElse(false), is(true));
         } finally {
             server.stop();
         }
