@@ -21,7 +21,20 @@ To get started with your first Helidon-powered MCP server, add this dependency t
 </dependency>
 ```
 
-Also include the following annotation processor setup:
+If you declare a schema with `@JsonSchema.Schema`, also add the schema API to the application dependencies.
+In a named module, add `requires io.helidon.json.schema;` to `module-info.java`.
+
+```xml
+<dependency>
+    <groupId>io.helidon.json.schema</groupId>
+    <artifactId>helidon-json-schema</artifactId>
+</dependency>
+```
+
+Add both the Helidon annotation processor bundle and the MCP generator to the compiler's processor path.
+The bundle includes `helidon-json-schema-codegen`, which generates providers for `@JsonSchema.Schema`,
+along with the processors for JSON binding and service registration. The snippet assumes your project manages
+the Helidon and MCP artifact versions.
 
 ```xml
 <plugin>
@@ -29,6 +42,10 @@ Also include the following annotation processor setup:
     <artifactId>maven-compiler-plugin</artifactId>
     <configuration>
         <annotationProcessorPaths>
+            <path>
+                <groupId>io.helidon.bundles</groupId>
+                <artifactId>helidon-bundles-apt</artifactId>
+            </path>
             <path>
                 <groupId>io.helidon.extensions.mcp</groupId>
                 <artifactId>helidon4-extensions-mcp-codegen</artifactId>
