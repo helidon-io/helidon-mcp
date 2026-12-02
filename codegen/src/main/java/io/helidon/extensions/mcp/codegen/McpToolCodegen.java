@@ -95,6 +95,9 @@ class McpToolCodegen {
                                         String argumentName,
                                         TypeInfo enumType) {
         TypeName type = param.typeName();
+        if (type.vararg()) {
+            type = TypeName.builder(type).vararg(false).array(true).build();
+        }
         boolean collection = isCollection(type);
         builder.addContent(type).addContent(" ").addContent(argumentName).addContentLine(";")
                 .addContentLine("try {")
