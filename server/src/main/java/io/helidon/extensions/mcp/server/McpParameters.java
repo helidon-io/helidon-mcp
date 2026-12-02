@@ -439,7 +439,7 @@ public final class McpParameters {
     }
 
     private static Object toolValue(JsonValue value, Type type) {
-        if (type instanceof Class<?> valueClass && Number.class.isAssignableFrom(valueClass)) {
+        if (type instanceof Class<?> valueClass) {
             return toolValue(value, valueClass);
         }
         if (type instanceof ParameterizedType listType
