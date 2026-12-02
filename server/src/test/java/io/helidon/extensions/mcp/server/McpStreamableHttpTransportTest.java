@@ -15,12 +15,12 @@
  */
 package io.helidon.extensions.mcp.server;
 
-import java.lang.management.ManagementFactory;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.locks.LockSupport;
 
 import io.helidon.http.sse.SseEvent;
 import io.helidon.json.JsonObject;
@@ -47,8 +47,10 @@ class McpStreamableHttpTransportTest {
         var first = JsonObject.builder().set("jsonrpc", "2.0").set("id", 1).set("method", "ping").build();
         var second = JsonObject.builder().set("jsonrpc", "2.0").set("id", 2).set("method", "ping").build();
         var primerEntered = new CountDownLatch(1);
+        var senderReady = new CountDownLatch(1);
         var secondSend = new FutureTask<>(() -> {
             primerEntered.await();
+            senderReady.countDown();
             transport.send(second);
             return null;
         });
@@ -58,24 +60,23 @@ class McpStreamableHttpTransportTest {
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
         doAnswer(invocation -> {
             SseEvent event = invocation.getArgument(0);
-            if (event.id().isPresent() && Thread.currentThread() != sender) {
+            if (event.id().isPresent() && primerEntered.getCount() != 0) {
                 // Hold the primer before recording it, with the sink already visible to the other sender.
                 primerEntered.countDown();
+                senderReady.await();
                 awaitContentionOrCompletion(sender);
             }
             writes.add((String) event.data());
             return sink;
         }).when(sink).emit(any(SseEvent.class));
 
-        // ThreadMXBean reports lock ownership for platform threads.
-        var firstSend = new FutureTask<>(() -> transport.send(first), null);
         sender.start();
-        Thread.ofPlatform().daemon().start(firstSend);
         try {
-            firstSend.get();
+            transport.send(first);
         } finally {
             // Let the sender finish even if the first send fails or omits the primer.
             primerEntered.countDown();
+            sender.join();
         }
         secondSend.get();
 
@@ -88,11 +89,9 @@ class McpStreamableHttpTransportTest {
     }
 
     private static void awaitContentionOrCompletion(Thread sender) throws InterruptedException {
-        var threads = ManagementFactory.getThreadMXBean();
-        long owner = Thread.currentThread().threadId();
         while (sender.isAlive()) {
-            var info = threads.getThreadInfo(sender.threadId());
-            if (info == null || info.getLockOwnerId() == owner) {
+            // The sender has passed the test latch and can now be parked on a lock or blocked on a monitor.
+            if (LockSupport.getBlocker(sender) != null || sender.getState() == Thread.State.BLOCKED) {
                 return;
             }
             // Sample again if the sender is still running. A slow handoff never fails the test.
