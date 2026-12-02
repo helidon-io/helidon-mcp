@@ -301,6 +301,17 @@ class McpOptionalInputsTest {
                   () -> assertThat(text(result), result.booleanValue("isError").orElseThrow(), is(error)));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"[120000,10000]", "[1.2e5,1e4]"})
+    void bindsIntegralListValuesExactly(String values) {
+        String arguments = "{\"values\":" + values + "}";
+        var validation = validate("integers", arguments);
+        JsonObject result = call("/optional-inputs", "integers", JsonParser.create(arguments).readJsonObject());
+
+        assertAll(() -> assertThat(validation.errorMessage(), validation.valid(), is(true)),
+                  () -> assertThat(text(result), is("[120000, 10000]")));
+    }
+
     @Test
     void generatesSchemasForWrappedTypes() {
         JsonObject expected = JsonParser.create("""
