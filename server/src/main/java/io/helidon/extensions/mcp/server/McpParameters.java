@@ -18,6 +18,7 @@ package io.helidon.extensions.mcp.server;
 
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -50,6 +51,7 @@ import io.helidon.jsonrpc.core.JsonRpcParams;
  * elicitation content.
  */
 public final class McpParameters {
+    private static final BigDecimal MAX_DOUBLE = new BigDecimal(Double.MAX_VALUE);
     private static final Mappers MAPPERS = Mappers.create();
     private static final EmptyValue EMPTY_VALUE = new EmptyValue();
     private static final McpParameters EMPTY = new McpParameters(JsonNull.instance(), "null");
@@ -466,8 +468,20 @@ public final class McpParameters {
             case "java.lang.Short" -> value.asNumber().bigDecimalValue().shortValueExact();
             case "java.lang.Integer" -> value.asNumber().bigDecimalValue().intValueExact();
             case "java.lang.Long" -> value.asNumber().bigDecimalValue().longValueExact();
-            case "java.lang.Float" -> value.asNumber().floatValue();
-            case "java.lang.Double" -> value.asNumber().doubleValue();
+            case "java.lang.Float" -> {
+                float result = value.asNumber().floatValue();
+                if (!Float.isFinite(result)) {
+                    throw new JsonException("Tool argument exceeds the finite float range");
+                }
+                yield result;
+            }
+            case "java.lang.Double" -> {
+                BigDecimal decimal = value.asNumber().bigDecimalValue();
+                if (decimal.abs().compareTo(MAX_DOUBLE) > 0) {
+                    throw new JsonException("Tool argument exceeds the finite double range");
+                }
+                yield decimal.doubleValue();
+            }
             default -> McpJsonBinding.deserialize(value, type);
         };
     }

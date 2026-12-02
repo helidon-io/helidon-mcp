@@ -16,6 +16,7 @@
 
 package io.helidon.extensions.mcp.codegen;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -39,11 +40,13 @@ import static io.helidon.extensions.mcp.codegen.McpTypes.JSON_SCHEMA_PROVIDER;
  * Generates MCP tool schemas and resolves model schemas during tool registration.
  */
 class McpJsonSchemaCodegen {
-    private static final Map<TypeName, String> INTEGER_BOUNDS = Map.of(
+    private static final Map<TypeName, String> NUMBER_BOUNDS = Map.of(
             TypeNames.BOXED_BYTE, integerBounds(Byte.MIN_VALUE, Byte.MAX_VALUE),
             TypeNames.BOXED_SHORT, integerBounds(Short.MIN_VALUE, Short.MAX_VALUE),
             TypeNames.BOXED_INT, integerBounds(Integer.MIN_VALUE, Integer.MAX_VALUE),
-            TypeNames.BOXED_LONG, integerBounds(Long.MIN_VALUE, Long.MAX_VALUE));
+            TypeNames.BOXED_LONG, integerBounds(Long.MIN_VALUE, Long.MAX_VALUE),
+            TypeNames.BOXED_FLOAT, floatBounds(),
+            TypeNames.BOXED_DOUBLE, doubleBounds());
     private static final TypeName COLLECTION = TypeName.create(Collection.class);
     private static final TypeName JSON_OBJECT = TypeName.create("io.helidon.json.JsonObject");
     private static final TypeName JSON_PARSER = TypeName.create("io.helidon.json.JsonParser");
@@ -144,7 +147,7 @@ class McpJsonSchemaCodegen {
             addTypeSchema(method, argument, optionalInput);
             return;
         }
-        String bounds = optionalInput ? INTEGER_BOUNDS.getOrDefault(typeName, "") : "";
+        String bounds = optionalInput ? NUMBER_BOUNDS.getOrDefault(typeName, "") : "";
         method.addContent("builder.append(")
                 .addContentLiteral("\"type\": \"" + mapTypeName(typeName) + "\"" + bounds)
                 .addContentLine(");");
@@ -152,6 +155,18 @@ class McpJsonSchemaCodegen {
 
     private static String integerBounds(long minimum, long maximum) {
         return ", \"minimum\": " + minimum + ", \"maximum\": " + maximum;
+    }
+
+    private static String floatBounds() {
+        // This midpoint is exact in binary64. At the midpoint, rounding to binary32 produces infinity.
+        BigDecimal overflow = new BigDecimal((double) Float.MAX_VALUE + 0.5d * Math.ulp(Float.MAX_VALUE));
+        return ", \"exclusiveMinimum\": -" + overflow + ", \"exclusiveMaximum\": " + overflow;
+    }
+
+    private static String doubleBounds() {
+        // The limit itself must be finite in clients that parse JSON numbers as binary64.
+        BigDecimal maximum = new BigDecimal(Double.MAX_VALUE);
+        return ", \"minimum\": -" + maximum + ", \"maximum\": " + maximum;
     }
 
     private static void addDescription(Method.Builder method, String description) {
