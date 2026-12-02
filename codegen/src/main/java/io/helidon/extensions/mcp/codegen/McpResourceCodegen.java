@@ -17,6 +17,7 @@ package io.helidon.extensions.mcp.codegen;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import io.helidon.codegen.CodegenException;
 import io.helidon.codegen.classmodel.ClassModel;
@@ -48,10 +49,15 @@ import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_RESOURCE_SUBSCRIBER
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_RESOURCE_UNSUBSCRIBER;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_RESOURCE_UNSUBSCRIBER_INTERFACE;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_SUBSCRIBE_REQUEST;
+import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_TEMPLATE_PARAM;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_UNSUBSCRIBE_REQUEST;
 import static io.helidon.extensions.mcp.codegen.McpTypes.URI_PATH;
 
 class McpResourceCodegen {
+    // RFC 6570 section 2.3: percent-encoded octets are part of the variable name.
+    private static final String VARIABLE_CHARACTER = "(?:\\w|%\\p{XDigit}\\p{XDigit})";
+    private static final Pattern TEMPLATE_VARIABLE = Pattern.compile(
+            "\\{(" + VARIABLE_CHARACTER + "(?:\\.?" + VARIABLE_CHARACTER + ")*+)}");
     private static final List<String> SUPPORTED_TYPES = List.of("String", "McpResourceResult");
     private final McpRecorder recorder;
 
@@ -174,7 +180,19 @@ class McpResourceCodegen {
                 .returnType(returned -> returned.type(MCP_RESOURCE_RESULT))
                 .addParameter(parameter -> parameter.type(MCP_RESOURCE_REQUEST).name("request"));
 
+        List<String> templateVariables = TEMPLATE_VARIABLE.matcher(uri).results().map(match -> match.group(1)).toList();
         for (TypedElementInfo parameter : element.parameterArguments()) {
+            var alias = parameter.findAnnotation(MCP_TEMPLATE_PARAM).flatMap(Annotation::value);
+            if (alias.isPresent()) {
+                if (!TypeNames.STRING.equals(parameter.typeName())) {
+                    throw new CodegenException("@Mcp.TemplateParam requires a String parameter",
+                                               parameter.originatingElementValue());
+                }
+                if (!templateVariables.contains(alias.get())) {
+                    throw new CodegenException("Unknown template variable '" + alias.get() + "' in URI " + uri,
+                                               parameter.originatingElementValue());
+                }
+            }
             if (isMcpType(parameters, parameter)) {
                 continue;
             }
@@ -191,7 +209,7 @@ class McpResourceCodegen {
                             .addContent(" = ")
                             .addContent(URI_PATH)
                             .addContent(".create(request.parameters().get(")
-                            .addContentLiteral(parameter.elementName())
+                            .addContentLiteral(alias.orElse(parameter.elementName()))
                             .addContentLine(").asString().orElse(\"\")).path();");
                     continue;
                 }

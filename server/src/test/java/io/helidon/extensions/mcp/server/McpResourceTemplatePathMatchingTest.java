@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.startsWith;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class McpResourceTemplatePathMatchingTest {
     private final McpResourceConfig.Builder builder = McpResourceConfig.builder()
@@ -69,22 +69,29 @@ class McpResourceTemplatePathMatchingTest {
     }
 
     @Test
-    void testWrongVariablePath() {
-        var resource = builder.uri("https://{path/path1}").build();
-        try {
-            McpResourceTemplate template = new McpResourceTemplate(new McpResourceImpl(resource));
-        } catch (PatternSyntaxException e) {
-            assertThat(e.getMessage(), startsWith("Illegal repetition near index 9"));
-        }
+    void rejectsSlashInVariableName() {
+        assertMalformedTemplate("https://{path/path1}");
     }
 
     @Test
-    void testWrongPath() {
-        var resource = builder.uri("https://{path/path1").build();
-        try {
-            McpResourceTemplate template = new McpResourceTemplate(new McpResourceImpl(resource));
-        } catch (PatternSyntaxException e) {
-            assertThat(e.getMessage(), startsWith("Illegal repetition near index 9"));
-        }
+    void rejectsUnclosedVariable() {
+        assertMalformedTemplate("https://{path");
+    }
+
+    @Test
+    void rejectsIncompletePercentEncoding() {
+        assertMalformedTemplate("https://{path%2}");
+    }
+
+    @Test
+    void rejectsNonHexPercentEncoding() {
+        assertMalformedTemplate("https://{path%GG}");
+    }
+
+    private void assertMalformedTemplate(String uri) {
+        var resource = builder.uri(uri).build();
+        var template = new McpResourceTemplate(new McpResourceImpl(resource));
+
+        assertThrows(PatternSyntaxException.class, () -> template.matches("https://foo"));
     }
 }
