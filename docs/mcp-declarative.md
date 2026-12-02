@@ -216,7 +216,8 @@ String search(Optional<Integer> limit) {
 ```
 
 Supported wrapped types include `String`, boxed numeric types, `Boolean`, custom JSON entity types,
-and lists of these types, including `Optional<List<Note>>`. Custom types require `@Json.Entity`,
+and collections declared as `List<T>` or `Collection<T>`, including `Optional<List<Note>>`.
+Array elements keep their order and may repeat. Custom types require `@Json.Entity`,
 `@JsonSchema.Schema`, and the corresponding Helidon annotation processors. Declare the wrapped type
 explicitly; raw `Optional` is not supported.
 

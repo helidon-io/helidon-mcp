@@ -15,6 +15,7 @@
  */
 package io.helidon.extensions.mcp.tests.declarative;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -39,6 +40,11 @@ class McpOptionalInputsServer {
 
     @Mcp.Tool("Read an optional collection")
     String collection(Optional<List<String>> values) {
+        return values.map(Object::toString).orElse("missing");
+    }
+
+    @Mcp.Tool("Read a tool argument declared as a collection")
+    String declaredCollection(Optional<Collection<String>> values) {
         return values.map(Object::toString).orElse("missing");
     }
 
