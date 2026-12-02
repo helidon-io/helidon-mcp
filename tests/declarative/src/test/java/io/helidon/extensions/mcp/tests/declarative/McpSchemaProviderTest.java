@@ -16,6 +16,7 @@
 package io.helidon.extensions.mcp.tests.declarative;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import io.helidon.common.Weighted;
 import io.helidon.extensions.mcp.server.Mcp;
@@ -74,6 +75,33 @@ class McpSchemaProviderTest {
 
                 assertThat(input.stringValue("title").orElseThrow(), is("Hand-written input schema"));
             }
+        } finally {
+            server.stop();
+        }
+    }
+
+    @Test
+    void rendersDeclaredSchemaOncePerToolInstance() {
+        var reads = new AtomicInteger();
+        var provider = new HandWrittenSchema() {
+            @Override
+            public String jsonSchema() {
+                reads.incrementAndGet();
+                return super.jsonSchema();
+            }
+        };
+        Services.addNamed(JsonSchemaProvider.class, Weighted.DEFAULT_WEIGHT + 1, provider, Input.class.getCanonicalName());
+        var server = serverBuilder().build().start();
+        try {
+            var client = JsonRpcClient.create(config -> config.baseUri("http://localhost:" + server.port() + "/custom-input"));
+            for (int i = 0; i < 2; i++) {
+                try (var response = client.rpcMethod("tools/list").rpcId(i + 1).submit()) {
+                    JsonArray tools = response.result().orElseThrow().asJsonObject().arrayValue("tools").orElseThrow();
+                    assertThat(properties(tools, "describe").objectValue("input").orElseThrow()
+                                       .stringValue("title").orElseThrow(), is("Hand-written input schema"));
+                }
+            }
+            assertThat(reads.get(), is(1));
         } finally {
             server.stop();
         }

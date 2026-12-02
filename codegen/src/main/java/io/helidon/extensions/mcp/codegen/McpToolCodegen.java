@@ -217,7 +217,17 @@ class McpToolCodegen {
         }
 
         if (!fields.isEmpty()) {
-            new McpJsonSchemaCodegen(context, tool).addSchemaMethodBody(method, fields, required);
+            Method.Builder createSchema = Method.builder()
+                    .name("createInputSchema")
+                    .accessModifier(AccessModifier.PRIVATE)
+                    .returnType(TypeNames.STRING);
+            new McpJsonSchemaCodegen(context, tool).addSchemaMethodBody(createSchema, fields, required);
+            tool.addField(field -> field.name("inputSchema").type(TypeNames.STRING)
+                            .accessModifier(AccessModifier.PRIVATE).isFinal(true))
+                    .addConstructor(ctor -> ctor.accessModifier(AccessModifier.PRIVATE)
+                            .addContentLine("inputSchema = createInputSchema();"))
+                    .addMethod(createSchema);
+            method.addContentLine("return inputSchema;");
         } else {
             method.addContentLine("return \"\";");
         }

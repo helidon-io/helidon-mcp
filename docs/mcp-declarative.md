@@ -152,7 +152,8 @@ When the enum appears only in collections, the item schema retains the provider'
 If several parameters share an identified enum schema, the tool embeds it once.
 
 When a tool input uses a declared schema, Helidon resolves its `JsonSchemaProvider` as it registers the tool at server
-startup. You can use a generated provider or register your own under the input type's canonical name. If the registry
+startup and builds the input schema once for that tool instance. You can use a generated provider or register your own
+under the input type's canonical name. If the registry
 has no matching provider, startup fails with the name of the input type.
 
 The value a tool receives for an unset optional enum depends on how the client sends the argument.
