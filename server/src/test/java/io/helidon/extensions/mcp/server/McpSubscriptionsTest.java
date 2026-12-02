@@ -37,7 +37,7 @@ class McpSubscriptionsTest {
     @Test
     void testStreamableSubscriptionIsRemovedOnTimeout() {
         JsonValue requestId = JsonParser.create("1").readJsonValue();
-        McpStreamableHttpTransport transport = new McpStreamableHttpTransport(mock(JsonRpcResponse.class));
+        McpStreamableHttpTransport transport = new McpStreamableHttpTransport(mock(JsonRpcResponse.class), false);
         McpSession session = session(transport);
         McpSubscriptions subscriptions = session.features().subscriptions();
 
@@ -50,14 +50,14 @@ class McpSubscriptionsTest {
 
     @Test
     void testStreamableBlockReportsTimeout() {
-        McpStreamableHttpTransport transport = new McpStreamableHttpTransport(mock(JsonRpcResponse.class));
+        McpStreamableHttpTransport transport = new McpStreamableHttpTransport(mock(JsonRpcResponse.class), false);
 
         assertThat(transport.block(Duration.ZERO), is(false));
     }
 
     @Test
     void testStreamableBlockReportsUnblock() {
-        McpStreamableHttpTransport transport = new McpStreamableHttpTransport(mock(JsonRpcResponse.class));
+        McpStreamableHttpTransport transport = new McpStreamableHttpTransport(mock(JsonRpcResponse.class), false);
 
         transport.unblock();
 
@@ -71,6 +71,7 @@ class McpSubscriptionsTest {
         McpSessions sessions = new McpSessions(config.maxSessionCount());
         McpSession session = new McpSession(sessions, new TestTransportManager(transport), config, "test-session");
         session.protocolVersion(McpProtocolVersion.VERSION_2025_06_18);
+        session.state(McpSession.State.INITIALIZED);
         sessions.put("test-session", session);
         return session;
     }

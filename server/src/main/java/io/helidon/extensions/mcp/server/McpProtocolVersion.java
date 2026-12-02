@@ -15,6 +15,9 @@
  */
 package io.helidon.extensions.mcp.server;
 
+import io.helidon.http.HeaderName;
+import io.helidon.http.HeaderNames;
+
 /**
  * Supported MCP protocol version.
  */
@@ -35,6 +38,8 @@ enum McpProtocolVersion {
      * 2024-11-05 protocol version.
      */
     VERSION_2024_11_05;
+
+    static final HeaderName HEADER_NAME = HeaderNames.create("Mcp-Protocol-Version");
 
     /**
      * Return the protocol version text.

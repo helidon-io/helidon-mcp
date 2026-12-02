@@ -28,4 +28,15 @@ interface McpTransportManager extends McpTransportLifecycle {
      * @return an instance
      */
     McpTransport create(JsonRpcRequest request, JsonRpcResponse response);
+
+    /**
+     * Create a transport that primes its SSE stream when supported.
+     *
+     * @param request the request
+     * @param response the response
+     * @return the transport
+     */
+    default McpTransport createPrime(JsonRpcRequest request, JsonRpcResponse response) {
+        return create(request, response);
+    }
 }

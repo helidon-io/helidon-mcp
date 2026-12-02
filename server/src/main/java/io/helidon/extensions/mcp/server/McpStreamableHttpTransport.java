@@ -16,8 +16,10 @@
 package io.helidon.extensions.mcp.server;
 
 import java.time.Duration;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 
 import io.helidon.http.HeaderValues;
 import io.helidon.http.sse.SseEvent;
@@ -32,10 +34,13 @@ final class McpStreamableHttpTransport implements McpTransport {
 
     private final CountDownLatch latch;
     private final JsonRpcResponse response;
-    private SseSink sseSink;
+    private final boolean primeStream;
+    private final ReentrantLock sendLock = new ReentrantLock();
+    private volatile SseSink sseSink;
 
-    McpStreamableHttpTransport(JsonRpcResponse response) {
+    McpStreamableHttpTransport(JsonRpcResponse response, boolean primeStream) {
         this.response = response;
+        this.primeStream = primeStream;
         this.latch = new CountDownLatch(1);
     }
 
@@ -44,10 +49,15 @@ final class McpStreamableHttpTransport implements McpTransport {
         if (LOGGER.isLoggable(System.Logger.Level.DEBUG)) {
             LOGGER.log(System.Logger.Level.DEBUG, "Streamable Http:\n" + prettyPrint(object));
         }
-        sink().emit(SseEvent.builder()
-                            .name("message")
-                            .data(object.toString())
-                            .build());
+        sendLock.lock();
+        try {
+            sink().emit(SseEvent.builder()
+                                .name("message")
+                                .data(object.toString())
+                                .build());
+        } finally {
+            sendLock.unlock();
+        }
     }
 
     @Override
@@ -55,16 +65,21 @@ final class McpStreamableHttpTransport implements McpTransport {
         if (LOGGER.isLoggable(System.Logger.Level.DEBUG)) {
             LOGGER.log(System.Logger.Level.DEBUG, "Streamable Http:\n" + prettyPrint(response.asJsonObject()));
         }
-        if (sseSink != null) {
-            sseSink.emit(SseEvent.builder()
-                                 .name("message")
-                                 .data(response.asJsonObject().toString())
-                                 .build());
-            sseSink.close();
-            return;
+        sendLock.lock();
+        try {
+            if (sseSink != null) {
+                sseSink.emit(SseEvent.builder()
+                                     .name("message")
+                                     .data(response.asJsonObject().toString())
+                                     .build());
+                sseSink.close();
+                return;
+            }
+            response.header(HeaderValues.CONTENT_TYPE_JSON);
+            response.send();
+        } finally {
+            sendLock.unlock();
         }
-        response.header(HeaderValues.CONTENT_TYPE_JSON);
-        response.send();
     }
 
     @Override
@@ -98,6 +113,9 @@ final class McpStreamableHttpTransport implements McpTransport {
         if (sseSink == null) {
             response.header(HeaderValues.CONTENT_TYPE_EVENT_STREAM);
             sseSink = response.sink(SseSink.TYPE);
+            if (primeStream) {
+                sseSink.emit(SseEvent.builder().id(UUID.randomUUID().toString()).data("").build());
+            }
         }
         return sseSink;
     }
