@@ -228,6 +228,8 @@ explicitly; raw `Optional` is not supported.
 The generated property schema uses `anyOf` to accept either the wrapped type or JSON `null`. List
 items use their own value schemas. Optional integer arguments and list items must fit the declared
 Java integer type. A fractional or out-of-range value returns a tool error before the handler runs.
+Supplying the wrong JSON type for a built-in scalar also returns a tool error. Properties inside custom
+entities follow their Helidon JSON Binding converters.
 
 A parameter is omitted from `inputSchema.required` unless it has
 `@Mcp.Required`. With `@Mcp.Required Optional<T>`, the advertised schema requires the property to be
