@@ -15,6 +15,8 @@
  */
 package io.helidon.extensions.mcp.tests.declarative;
 
+import java.util.List;
+
 import io.helidon.common.Weighted;
 import io.helidon.extensions.mcp.server.Mcp;
 import io.helidon.json.JsonArray;
@@ -89,6 +91,43 @@ class McpSchemaProviderTest {
                     """
     })
     void distinguishesMixedEnumItemsFromCollectionOnlyProviderSchemas(String declaredSchema) {
+        JsonArray tools = toolsForDeploymentSchema(declaredSchema);
+        JsonObject item = properties(tools, "deploymentList")
+                .objectValue("deployments").orElseThrow().objectValue("items").orElseThrow();
+        JsonObject mixed = properties(tools, "deploymentPlan");
+        JsonObject scalar = mixed.objectValue("primary").orElseThrow();
+        JsonObject alternatives = mixed.objectValue("alternatives").orElseThrow().objectValue("items").orElseThrow();
+
+        JsonObject expectedItem = JsonParser.create("""
+                {"type":"string","enum":["DEVELOPMENT","PRODUCTION"],"minLength":2,"title":"Environment"}
+                """).readJsonObject();
+        JsonObject expectedScalar = JsonParser.create(declaredSchema).readJsonObject();
+        JsonObject expectedCollectionOnly = JsonObject.builder().from(expectedScalar)
+                .set("enum", expectedItem.arrayValue("enum").orElseThrow())
+                .build();
+        assertAll(() -> assertThat(item, is(expectedCollectionOnly)),
+                  () -> assertThat(alternatives, is(expectedItem)),
+                  () -> assertThat(scalar, is(expectedScalar)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void handlesBooleanEnumItemSchemas(boolean allowed) {
+        JsonArray tools = toolsForDeploymentSchema(Boolean.toString(allowed));
+        JsonObject first = properties(tools, "deploymentList").objectValue("deployments").orElseThrow();
+        JsonObject repeated = properties(tools, "deploymentGroups").objectValue("fallback").orElseThrow();
+        JsonObject.Builder expected = JsonObject.builder().set("type", "string")
+                .setStrings("enum", List.of("DEVELOPMENT", "PRODUCTION"));
+        if (!allowed) {
+            expected.set("not", JsonObject.empty());
+        }
+
+        JsonObject expectedItem = expected.build();
+        assertAll(() -> assertThat(first.value("items").orElseThrow(), is(expectedItem)),
+                  () -> assertThat(repeated.value("items").orElseThrow(), is(expectedItem)));
+    }
+
+    private static JsonArray toolsForDeploymentSchema(String declaredSchema) {
         var provider = new HandWrittenSchema() {
             @Override
             public Class<?> schemaClass() {
@@ -108,23 +147,7 @@ class McpSchemaProviderTest {
         try {
             var client = JsonRpcClient.create(config -> config.baseUri("http://localhost:" + server.port() + "/enum-inputs"));
             try (var response = client.rpcMethod("tools/list").rpcId(1).submit()) {
-                JsonArray tools = response.result().orElseThrow().asJsonObject().arrayValue("tools").orElseThrow();
-                JsonObject item = properties(tools, "deploymentList")
-                        .objectValue("deployments").orElseThrow().objectValue("items").orElseThrow();
-                JsonObject mixed = properties(tools, "deploymentPlan");
-                JsonObject scalar = mixed.objectValue("primary").orElseThrow();
-                JsonObject alternatives = mixed.objectValue("alternatives").orElseThrow().objectValue("items").orElseThrow();
-
-                JsonObject expectedItem = JsonParser.create("""
-                        {"type":"string","enum":["DEVELOPMENT","PRODUCTION"],"minLength":2,"title":"Environment"}
-                        """).readJsonObject();
-                JsonObject expectedScalar = JsonParser.create(declaredSchema).readJsonObject();
-                JsonObject expectedCollectionOnly = JsonObject.builder().from(expectedScalar)
-                        .set("enum", expectedItem.arrayValue("enum").orElseThrow())
-                        .build();
-                assertAll(() -> assertThat(item, is(expectedCollectionOnly)),
-                          () -> assertThat(alternatives, is(expectedItem)),
-                          () -> assertThat(scalar, is(expectedScalar)));
+                return response.result().orElseThrow().asJsonObject().arrayValue("tools").orElseThrow();
             }
         } finally {
             server.stop();
