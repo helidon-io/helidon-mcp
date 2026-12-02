@@ -102,4 +102,12 @@ class McpResourceTemplatesServer {
     String resource7(@Mcp.TemplateParam("document.id") String id) {
         return id;
     }
+
+    @Mcp.Resource(
+            uri = "manuals://encoded/{document%2Did}/{document%2did}",
+            mediaType = RESOURCE_MEDIA_TYPE,
+            description = RESOURCE_DESCRIPTION)
+    String resource8(@Mcp.TemplateParam("document%2did") String second, @Mcp.TemplateParam("document%2Did") String first) {
+        return first + "/" + second;
+    }
 }

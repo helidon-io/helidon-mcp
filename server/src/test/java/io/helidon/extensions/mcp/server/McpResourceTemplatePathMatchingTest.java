@@ -71,7 +71,7 @@ class McpResourceTemplatePathMatchingTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"https://{path/path1}", "https://{path/path1"})
+    @ValueSource(strings = {"https://{path/path1}", "https://{path/path1", "https://{path%2}", "https://{path%GG}"})
     void rejectsMalformedTemplate(String uri) {
         var resource = builder.uri(uri).build();
         var template = new McpResourceTemplate(new McpResourceImpl(resource));

@@ -28,7 +28,10 @@ import io.helidon.json.JsonObject;
 import io.helidon.jsonrpc.core.JsonRpcParams;
 
 class McpResourceTemplate implements McpResource {
-    private static final Pattern TEMPLATE_BRACE = Pattern.compile("\\{(\\w+(?:\\.\\w+)*)}|[{}]");
+    // RFC 6570 section 2.3: percent-encoded octets are part of the variable name.
+    private static final String VARIABLE_CHARACTER = "(?:\\w|%\\p{XDigit}\\p{XDigit})";
+    private static final Pattern TEMPLATE_BRACE = Pattern.compile(
+            "\\{(" + VARIABLE_CHARACTER + "(?:\\.?" + VARIABLE_CHARACTER + ")*+)}|[{}]");
 
     private final McpResource delegate;
     private final LazyValue<TemplatePattern> pattern;

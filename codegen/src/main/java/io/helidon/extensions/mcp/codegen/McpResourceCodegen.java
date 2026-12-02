@@ -54,7 +54,10 @@ import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_UNSUBSCRIBE_REQUEST
 import static io.helidon.extensions.mcp.codegen.McpTypes.URI_PATH;
 
 class McpResourceCodegen {
-    private static final Pattern TEMPLATE_VARIABLE = Pattern.compile("\\{(\\w+(?:\\.\\w+)*)}");
+    // RFC 6570 section 2.3: percent-encoded octets are part of the variable name.
+    private static final String VARIABLE_CHARACTER = "(?:\\w|%\\p{XDigit}\\p{XDigit})";
+    private static final Pattern TEMPLATE_VARIABLE = Pattern.compile(
+            "\\{(" + VARIABLE_CHARACTER + "(?:\\.?" + VARIABLE_CHARACTER + ")*+)}");
     private static final List<String> SUPPORTED_TYPES = List.of("String", "McpResourceResult");
     private final McpRecorder recorder;
 
