@@ -167,7 +167,9 @@ The value a tool receives for an unset optional enum depends on how the client s
 | Enum array | Java `null` | Tool error |
 | `List` or `Collection` of enums | Empty list | Tool error |
 
-For any enum parameter marked `@Mcp.Required`, both omission and explicit JSON `null` produce a tool error.
+Omitting an enum parameter marked `@Mcp.Required` produces a tool error. A supplied JSON `null` counts as present.
+A scalar enum with a declared schema passes it to the tool as Java `null`; enums bound by name and enum collections
+reject an explicit null.
 
 Tools are automatically registered when defined within a server class. You can inject `McpToolRequest` as a
 parameter to your tool method. It extends `McpRequest` and provides access to the `McpTool` instance via the `tool()` method.

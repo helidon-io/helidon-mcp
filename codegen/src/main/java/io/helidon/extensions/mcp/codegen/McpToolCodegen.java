@@ -101,7 +101,9 @@ class McpToolCodegen {
         boolean collection = isCollection(type);
         builder.addContent(type).addContent(" ").addContent(argumentName).addContentLine(";")
                 .addContentLine("try {")
-                .addContent(argumentName).addContent(" = request.arguments().get(").addContentLiteral(param.elementName());
+                .addContent(argumentName).addContent(" = request.arguments().")
+                .addContent(param.hasAnnotation(MCP_REQUIRED) ? "getRequired(" : "get(")
+                .addContentLiteral(param.elementName());
         if (type.array() || collection) {
             builder.addContent(").asEnumList(");
         } else if (enumType.hasAnnotation(JSON_SCHEMA)) {
@@ -113,9 +115,7 @@ class McpToolCodegen {
         if (type.array()) {
             builder.addContent(".map(items -> items.toArray(").addContent(type).addContent("::new))");
         }
-        if (param.hasAnnotation(MCP_REQUIRED)) {
-            builder.addContentLine(".orElseThrow(() -> new IllegalArgumentException(\"Value is required\"));");
-        } else if (collection) {
+        if (collection) {
             builder.addContent(".orElseGet(").addContent(List.class).addContentLine("::of);");
         } else {
             builder.addContentLine(".orElse(null);");

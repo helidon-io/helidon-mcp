@@ -176,7 +176,41 @@ class McpSchemaProviderTest {
                                                     + " for " + McpEnumInputsServer.Deployment.class.getCanonicalName()));
     }
 
-    private static JsonArray toolsForDeploymentSchema(String declaredSchema) {
+    @Test
+    void distinguishesRequiredNullFromMissingDeclaredEnum() {
+        var server = deploymentServer("""
+                {"type":"null"}
+                """).build().start();
+        try {
+            var client = JsonRpcClient.create(config -> config.baseUri("http://localhost:" + server.port() + "/enum-inputs"));
+            JsonObject arguments = JsonParser.create("{\"primary\":null}").readJsonObject();
+            JsonObject supplied = callTool(client, "requiredDeployment", arguments);
+            JsonObject omitted = callTool(client, "requiredDeployment", JsonObject.empty());
+
+            assertAll(() -> assertThat(supplied.booleanValue("isError").orElse(false), is(false)),
+                      () -> assertThat(resultText(supplied), is("unspecified")),
+                      () -> assertThat(omitted.booleanValue("isError").orElseThrow(), is(true)),
+                      () -> assertThat(resultText(omitted), is("Invalid argument 'primary': Value is required")));
+        } finally {
+            server.stop();
+        }
+    }
+
+    private static JsonObject callTool(JsonRpcClient client, String name, JsonObject arguments) {
+        try (var response = client.rpcMethod("tools/call")
+                .rpcId(1)
+                .param("name", name)
+                .param("arguments", arguments)
+                .submit()) {
+            return response.result().orElseThrow().asJsonObject();
+        }
+    }
+
+    private static String resultText(JsonObject result) {
+        return result.arrayValue("content").orElseThrow().get(0).orElseThrow().asObject().stringValue("text").orElseThrow();
+    }
+
+    private static WebServerConfig.Builder deploymentServer(String declaredSchema) {
         var provider = new HandWrittenSchema() {
             @Override
             public Class<?> schemaClass() {
@@ -190,9 +224,12 @@ class McpSchemaProviderTest {
         };
         Services.addNamed(JsonSchemaProvider.class, Weighted.DEFAULT_WEIGHT + 1, provider,
                           provider.schemaClass().getCanonicalName());
-        var server = WebServer.builder().port(0).featuresDiscoverServices(false)
-                .routing(routing -> routing.addFeature(new McpEnumInputsServer__McpServer()))
-                .build().start();
+        return WebServer.builder().port(0).featuresDiscoverServices(false)
+                .routing(routing -> routing.addFeature(new McpEnumInputsServer__McpServer()));
+    }
+
+    private static JsonArray toolsForDeploymentSchema(String declaredSchema) {
+        var server = deploymentServer(declaredSchema).build().start();
         try {
             var client = JsonRpcClient.create(config -> config.baseUri("http://localhost:" + server.port() + "/enum-inputs"));
             try (var response = client.rpcMethod("tools/list").rpcId(1).submit()) {
