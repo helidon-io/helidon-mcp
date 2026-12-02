@@ -223,7 +223,8 @@ explicitly; raw `Optional` is not supported.
 
 The generated property schema uses `anyOf` to accept either the wrapped type or JSON `null`. List
 items use their own value schemas. Optional integer arguments and list items must fit the declared
-Java integer type.
+Java integer type. A `Float` input must round to a finite float. A `Double` input must lie between
+`-Double.MAX_VALUE` and `Double.MAX_VALUE`, inclusive.
 For these built-in types, a value of the wrong JSON type or outside the declared range returns a tool error
 before the handler runs. The same checks apply to collection items. Properties inside custom entities follow
 their Helidon JSON Binding converters.

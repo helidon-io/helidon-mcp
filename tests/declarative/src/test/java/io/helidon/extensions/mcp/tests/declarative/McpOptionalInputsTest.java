@@ -15,6 +15,7 @@
  */
 package io.helidon.extensions.mcp.tests.declarative;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -310,6 +311,36 @@ class McpOptionalInputsTest {
 
         assertAll(() -> assertThat(validation.errorMessage(), validation.valid(), is(true)),
                   () -> assertThat(text(result), is("[120000, 10000]")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "decimal,3.4028235e38,true", "decimal,-3.4028235e38,true",
+            "decimal,1e39,false", "decimal,-1e39,false",
+            "decimal,340282356779733661637539395458142568447,true",
+            "decimal,340282356779733661637539395458142568448,false",
+            "precise,1.7976931348623157e308,true", "precise,-1.7976931348623157e308,true",
+            "precise,1e309,false", "precise,-1e309,false"
+    })
+    void acceptsOnlyFiniteFloatingPointConversions(String name, String number, boolean valid) {
+        String arguments = "{\"" + name + "\":" + number + "}";
+        var validation = validate("numbers", arguments);
+        JsonObject result = call("/optional-inputs", "numbers", JsonParser.create(arguments).readJsonObject());
+
+        assertAll(() -> assertThat(validation.errorMessage(), validation.valid(), is(valid)),
+                  () -> assertThat(text(result), result.booleanValue("isError").orElseThrow(), is(!valid)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void enforcesExactDoubleMaximum(int offset) {
+        BigDecimal value = new BigDecimal(Double.MAX_VALUE).add(BigDecimal.valueOf(offset));
+        String arguments = "{\"precise\":" + value.toPlainString() + "}";
+        var validation = validate("numbers", arguments);
+        JsonObject result = call("/optional-inputs", "numbers", JsonParser.create(arguments).readJsonObject());
+
+        assertAll(() -> assertThat(validation.errorMessage(), validation.valid(), is(offset == 0)),
+                  () -> assertThat(text(result), result.booleanValue("isError").orElseThrow(), is(offset != 0)));
     }
 
     @Test
