@@ -86,6 +86,11 @@ class McpOptionalInputsServer {
                            precise.map(value -> Double.toString(value)).orElse("missing"));
     }
 
+    @Mcp.Tool("Count enabled flags")
+    String flags(Optional<List<Boolean>> values) {
+        return values.map(flags -> Long.toString(flags.stream().filter(Boolean::booleanValue).count())).orElse("missing");
+    }
+
     @Mcp.Tool("Read an optional list of integers")
     String integers(Optional<List<Integer>> values) {
         return values.map(Object::toString).orElse("missing");

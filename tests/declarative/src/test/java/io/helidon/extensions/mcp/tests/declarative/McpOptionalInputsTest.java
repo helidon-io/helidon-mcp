@@ -339,6 +339,18 @@ class McpOptionalInputsTest {
                   () -> assertThat(text(result), is(expected)));
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"[true,false,true] | true", "[\"false\"] | false"})
+    void bindsOnlyJsonBooleanItems(String values, boolean valid) {
+        String arguments = "{\"values\":" + values + "}";
+        var validation = validate("flags", arguments);
+        JsonObject result = call("/optional-inputs", "flags", JsonParser.create(arguments).readJsonObject());
+
+        assertAll(() -> assertThat(validation.errorMessage(), validation.valid(), is(valid)),
+                  () -> assertThat(result.booleanValue("isError").orElseThrow(), is(!valid)),
+                  () -> assertThat(text(result), valid ? is("2") : containsString("'values'")));
+    }
+
     @Test
     void generatesSchemaForOptionalCollection() {
         JsonObject expected = JsonParser.create("""
