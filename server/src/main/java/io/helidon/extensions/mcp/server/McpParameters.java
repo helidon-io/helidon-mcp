@@ -446,6 +446,9 @@ public final class McpParameters {
             Type itemType = listType.getActualTypeArguments()[0];
             List<Object> items = new ArrayList<>(array.size());
             for (JsonValue item : array.values()) {
+                if (item instanceof JsonNull) {
+                    throw new JsonException("Tool argument list items must have a value");
+                }
                 items.add(toolValue(item, itemType));
             }
             return items;

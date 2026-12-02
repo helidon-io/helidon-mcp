@@ -469,6 +469,18 @@ class McpOptionalInputsTest {
         assertThat(validation.valid(), is(false));
     }
 
+    @ParameterizedTest
+    @CsvSource({"collection,values", "notes,notes"})
+    void rejectsNullItemInPresentList(String tool, String name) {
+        String arguments = "{\"" + name + "\":[null]}";
+        var validation = validate(tool, arguments);
+        JsonObject result = call("/optional-inputs", tool, JsonParser.create(arguments).readJsonObject());
+
+        assertAll(() -> assertThat(validation.valid(), is(false)),
+                  () -> assertThat(result.booleanValue("isError").orElseThrow(), is(true)),
+                  () -> assertThat(text(result), containsString("'" + name + "'")));
+    }
+
     @Test
     void acceptsNullOptionalCollectionInSchema() {
         String arguments = """
