@@ -113,8 +113,7 @@ class McpToolCodegen {
         if (parameter.hasAnnotation(MCP_REQUIRED)) {
             builder.addContent("if (!request.arguments().containsKey(")
                     .addContentLiteral(parameter.elementName())
-                    .addContentLine(")) {")
-                    .increaseContentPadding();
+                    .addContentLine(")) {");
             addArgumentError(builder, "Missing required argument: " + parameter.elementName());
         }
         TypeName valueType = optionalValueType(parameter);
@@ -130,27 +129,33 @@ class McpToolCodegen {
             itemType = itemType.typeArguments().getFirst();
             arrayDepth++;
         }
-        if (McpJsonSchemaCodegen.isIntegerNumber(itemType)) {
+        if (arrayDepth > 0 && McpJsonSchemaCodegen.isIntegerNumber(itemType)) {
             builder.addContent("if (" + valueName + ".isPresent() && !" + valueName + ".matchesIntegerRange(")
                     .addContent(itemType)
                     .addContent(".MIN_VALUE, ")
                     .addContent(itemType)
-                    .addContentLine(".MAX_VALUE, " + arrayDepth + ")) {")
-                    .increaseContentPadding();
+                    .addContentLine(".MAX_VALUE, " + arrayDepth + ")) {");
             addArgumentError(builder, "Invalid integer argument: " + parameter.elementName());
         }
-        builder.addContent("var " + argumentName + " = " + valueName + ".as(");
+        builder.addContent(parameter.typeName())
+                .addContentLine(" " + argumentName + ";")
+                .addContentLine("try {")
+                .addContent(argumentName + " = " + valueName);
         if (valueType.typeArguments().isEmpty()) {
-            builder.addContent(valueType)
-                    .addContent(".class");
+            builder.addContent(".asToolArgument(")
+                    .addContent(valueType)
+                    .addContentLine(".class);");
         } else {
-            builder.addContent("new ")
+            builder.addContent(".as(new ")
                     .addContent(TypeNames.GENERIC_TYPE)
                     .addContent("<")
                     .addContent(valueType)
-                    .addContent(">() { }");
+                    .addContentLine(">() { }).asOptional();");
         }
-        builder.addContentLine(").asOptional();");
+        builder.addContent("}")
+                .addContentLine(" catch (IllegalArgumentException _) {");
+        String message = "Invalid argument '" + parameter.elementName() + "': expected " + valueType.classNameWithTypes();
+        addArgumentError(builder, message);
     }
 
     private static void addArgumentError(Method.Builder builder, String message) {
@@ -159,7 +164,6 @@ class McpToolCodegen {
                 .addContent(".builder().error(true).addTextContent(")
                 .addContentLiteral(message)
                 .addContentLine(").build();")
-                .decreaseContentPadding()
                 .addContentLine("}");
     }
 

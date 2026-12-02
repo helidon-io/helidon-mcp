@@ -41,6 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertAll;
 
@@ -430,6 +431,20 @@ class McpOptionalInputsTest {
         var validation = validate("update", arguments);
 
         assertThat(validation.errorMessage(), validation.valid(), is(true));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "update | title   | 42", "update  | enabled | 42",
+            "numbers | decimal | true", "numbers | precise | true"
+    })
+    void reportsToolErrorForWrongScalarType(String tool, String name, String value) {
+        JsonObject arguments = JsonParser.create("{\"id\":\"1\",\"" + name + "\":" + value + "}").readJsonObject();
+
+        JsonObject result = call("/optional-inputs", tool, arguments);
+
+        assertAll(() -> assertThat(result.booleanValue("isError").orElseThrow(), is(true)),
+                  () -> assertThat(text(result), containsString("'" + name + "'")));
     }
 
     @Test

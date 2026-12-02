@@ -33,6 +33,7 @@ import io.helidon.common.mapper.Mappers;
 import io.helidon.common.mapper.OptionalValue;
 import io.helidon.json.JsonArray;
 import io.helidon.json.JsonBoolean;
+import io.helidon.json.JsonException;
 import io.helidon.json.JsonNull;
 import io.helidon.json.JsonNumber;
 import io.helidon.json.JsonObject;
@@ -370,6 +371,20 @@ public final class McpParameters {
     }
 
     /**
+     * Bind an optional declarative tool argument using its JSON value type.
+     *
+     * @param type declared value type
+     * @param <T> value type
+     * @return the bound value, or empty for a missing or null argument
+     * @throws IllegalArgumentException if the value cannot be bound to the declared type
+     */
+    @Api.Internal
+    public <T> Optional<T> asToolArgument(Class<T> type) {
+        Objects.requireNonNull(type, "type is null");
+        return isEmpty() ? Optional.empty() : Optional.of(type.cast(bindToolValue(type)));
+    }
+
+    /**
      * Get optional value of the parameter as the mapping class using Helidon JSON binding.
      * Custom types must have a Helidon JSON converter, for example by annotating
      * the type with {@link Json.Entity} and enabling Helidon JSON code generation.
@@ -419,6 +434,20 @@ public final class McpParameters {
                 : Optional.empty();
     }
 
+    private static Object toolValue(JsonValue value, Class<?> type) {
+        return switch (type.getName()) {
+            case "java.lang.String" -> value.asString().value();
+            case "java.lang.Boolean" -> value.asBoolean().value();
+            case "java.lang.Byte" -> value.asNumber().bigDecimalValue().byteValueExact();
+            case "java.lang.Short" -> value.asNumber().bigDecimalValue().shortValueExact();
+            case "java.lang.Integer" -> value.asNumber().bigDecimalValue().intValueExact();
+            case "java.lang.Long" -> value.asNumber().bigDecimalValue().longValueExact();
+            case "java.lang.Float" -> value.asNumber().floatValue();
+            case "java.lang.Double" -> value.asNumber().doubleValue();
+            default -> McpJsonBinding.deserialize(value, type);
+        };
+    }
+
     private static boolean matchesIntegerRange(JsonValue value, long minimum, long maximum, int arrayDepth) {
         if (arrayDepth > 0) {
             return value instanceof JsonArray array
@@ -438,6 +467,14 @@ public final class McpParameters {
     @SuppressWarnings("unchecked")
     private static <T> OptionalValue<T> empty() {
         return (OptionalValue<T>) EMPTY_VALUE;
+    }
+
+    private Object bindToolValue(Class<?> type) {
+        try {
+            return toolValue(value, type);
+        } catch (JsonException | ArithmeticException e) {
+            throw new IllegalArgumentException("Invalid argument '" + key + "' for " + type.getTypeName(), e);
+        }
     }
 
     private static final class EmptyValue implements OptionalValue<Object> {
