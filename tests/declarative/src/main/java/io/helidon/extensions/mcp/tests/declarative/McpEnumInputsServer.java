@@ -43,6 +43,11 @@ class McpEnumInputsServer {
         return flavor.name();
     }
 
+    @Mcp.Tool("Select required Helidon flavors")
+    String requiredFlavors(@Mcp.Required List<HelidonFlavor> flavors) {
+        return flavors.stream().map(HelidonFlavor::name).collect(Collectors.joining(","));
+    }
+
     @Mcp.Tool("Select a day of the week")
     String day(DayOfWeek day) {
         return day.name();

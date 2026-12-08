@@ -104,21 +104,6 @@ public final class McpParameters {
     }
 
     /**
-     * Get a required property, including an explicitly supplied JSON null.
-     *
-     * @param key property name
-     * @return the supplied parameter
-     * @throws IllegalArgumentException if the property is missing
-     */
-    public McpParameters getRequired(String key) {
-        McpParameters parameter = get(Objects.requireNonNull(key, "key"));
-        if (parameter == EMPTY) {
-            throw new IllegalArgumentException("Value is required");
-        }
-        return parameter;
-    }
-
-    /**
      * Get Optional value of the parameter as a string.
      *
      * @return optional string value
