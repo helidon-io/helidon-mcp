@@ -107,13 +107,18 @@ class McpToolCodegen {
         boolean checkNull = declared && required && !collection && !type.array();
         builder.addContent(type).addContent(" ").addContent(argumentName).addContentLine(";")
                 .addContentLine("try {")
-                .addContent(checkNull ? "var value" : argumentName).addContent(" = request.arguments().")
-                .addContent(required ? "getRequired(" : "get(")
+                .addContent(checkNull ? "var value" : argumentName).addContent(" = request.arguments().get(")
                 .addContentLiteral(param.elementName()).addContent(")");
         if (checkNull) {
             builder.addContentLine(";")
-                    .addContent("if (value.isEmpty() && !nullable_").addContent(param.elementName()).addContentLine(") {")
+                    .addContentLine("if (value.isEmpty()) {")
+                    .addContent("if (request.arguments().asMap().asOptional().filter(args -> args.containsKey(")
+                    .addContentLiteral(param.elementName()).addContentLine(")).isEmpty()) {")
+                    .addContentLine("throw new IllegalArgumentException(\"Value is required\");")
+                    .addContentLine("}")
+                    .addContent("if (!nullable_").addContent(param.elementName()).addContentLine(") {")
                     .addContentLine("throw new IllegalArgumentException(\"Null is excluded by the input schema\");")
+                    .addContentLine("}")
                     .addContentLine("}")
                     .addContent(argumentName).addContent(" = value");
         }
@@ -132,7 +137,9 @@ class McpToolCodegen {
         if (type.array()) {
             builder.addContent(".map(items -> items.toArray(").addContent(type).addContent("::new))");
         }
-        if (collection) {
+        if (required && !checkNull) {
+            builder.addContentLine(".orElseThrow(() -> new IllegalArgumentException(\"Value is required\"));");
+        } else if (collection) {
             builder.addContent(".orElseGet(").addContent(List.class).addContentLine("::of);");
         } else {
             builder.addContentLine(".orElse(null);");

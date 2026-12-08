@@ -415,6 +415,18 @@ class McpEnumInputsTest {
         assertToolError(result, "Invalid argument 'flavor': Value is required");
     }
 
+    @Test
+    void distinguishesMissingRequiredEnumListFromAnEmptyList() {
+        JsonObject emptyList = JsonObject.builder().set("flavors", JsonArray.empty()).build();
+
+        JsonObject omitted = call("requiredFlavors", JsonObject.empty());
+        JsonObject supplied = call("requiredFlavors", emptyList);
+
+        assertToolError(omitted, "Invalid argument 'flavors': Value is required");
+        assertAll(() -> assertThat(supplied.booleanValue("isError").orElse(false), is(false)),
+                  () -> assertThat(text(supplied), is("")));
+    }
+
     private static void assertToolError(JsonObject result, String message) {
         assertAll(() -> assertThat(result.booleanValue("isError").orElseThrow(), is(true)),
                   () -> assertThat(text(result), is(message)));
