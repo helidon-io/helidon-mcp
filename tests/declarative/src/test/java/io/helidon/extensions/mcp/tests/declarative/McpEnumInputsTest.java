@@ -31,6 +31,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertAll;
 
 @ServerTest
@@ -206,6 +207,16 @@ class McpEnumInputsTest {
 
         assertAll(() -> assertThat(result.booleanValue("isError").orElse(false), is(false)),
                   () -> assertThat(text(result), is("PRODUCTION")));
+    }
+
+    @Test
+    void reportsDeclaredEnumConversionError() {
+        JsonObject input = JsonObject.builder().set("deployment", "PRODUCTION").build();
+
+        JsonObject result = call("deployment", input);
+
+        assertAll(() -> assertThat(result.booleanValue("isError").orElseThrow(), is(true)),
+                  () -> assertThat(text(result), startsWith("Invalid argument 'deployment': ")));
     }
 
     @Test

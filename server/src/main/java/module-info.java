@@ -25,8 +25,6 @@ import io.helidon.common.features.api.HelidonFlavor;
 @Features.Description("Support for Model Context Protocol Server.")
 @Features.Flavor({HelidonFlavor.SE, HelidonFlavor.MP})
 module io.helidon.extensions.mcp.server {
-    requires com.networknt.schema;
-    requires org.mozilla.rhino;
     requires io.helidon.common;
     requires io.helidon.json;
     requires io.helidon.json.binding;
