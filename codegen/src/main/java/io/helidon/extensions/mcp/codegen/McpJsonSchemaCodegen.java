@@ -45,6 +45,10 @@ import static io.helidon.extensions.mcp.codegen.McpTypes.SERVICES;
  * Generates the input schema and provider fields for a declarative tool.
  */
 class McpJsonSchemaCodegen {
+    // A class-file string constant can hold at most 65,535 modified UTF-8 bytes.
+    // Each UTF-16 code unit uses at most three bytes.
+    private static final int SCHEMA_LITERAL_CHARS = 16_000;
+
     private final CodegenContext context;
     private final InnerClass.Builder tool;
     private final Map<TypeName, String> providerFields = new HashMap<>();
@@ -144,6 +148,21 @@ class McpJsonSchemaCodegen {
                 .addContentLine("}");
     }
 
+    private static void appendSchemaLiteral(Method.Builder method, JsonObject schema) {
+        String literal = schema.toString();
+        int offset = 0;
+        while (offset < literal.length()) {
+            int end = Math.min(offset + SCHEMA_LITERAL_CHARS, literal.length());
+            if (end < literal.length() && Character.isSurrogatePair(literal.charAt(end - 1), literal.charAt(end))) {
+                end--;
+            }
+            method.addContent("builder.append(")
+                    .addContentLiteral(literal.substring(offset, end))
+                    .addContentLine(");");
+            offset = end;
+        }
+    }
+
     private void addPropertySchema(Method.Builder method, TypedElementInfo element) {
         TypeName typeName = element.typeName();
         method.addContent("builder.append(")
@@ -216,9 +235,7 @@ class McpJsonSchemaCodegen {
                 } else {
                     property.setStrings("enum", constants);
                 }
-                method.addContent("builder.append(")
-                        .addContentLiteral(property.build().toString())
-                        .addContentLine(");");
+                appendSchemaLiteral(method, property.build());
             }
         }
     }
