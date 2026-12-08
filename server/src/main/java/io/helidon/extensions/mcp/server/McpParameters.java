@@ -23,7 +23,6 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -335,27 +334,16 @@ public final class McpParameters {
      * @throws IllegalArgumentException if the supplied value is not an array of valid constant names
      */
     public <E extends Enum<E>> Optional<List<E>> asEnumList(Class<E> type) {
-        return readEnumList(type, item -> enumConstant(item, type));
-    }
-
-    /**
-     * Read Java enum constants by name and check each against the values allowed by the tool schema.
-     *
-     * @param type enum type
-     * @param allowed constants allowed by the advertised item schema
-     * @param <E> enum type
-     * @return the constants in input order, or empty if the property was omitted
-     * @throws IllegalArgumentException if the value is invalid or a constant is excluded by the schema
-     */
-    public <E extends Enum<E>> Optional<List<E>> asEnumList(Class<E> type, Set<E> allowed) {
-        Objects.requireNonNull(allowed, "allowed");
-        return readEnumList(type, item -> {
-            E constant = enumConstant(item, type);
-            if (!allowed.contains(constant)) {
-                throw new IllegalArgumentException("Value excluded by the item schema: " + constant.name());
-            }
-            return constant;
-        });
+        Objects.requireNonNull(type);
+        if (this == EMPTY) {
+            return Optional.empty();
+        }
+        if (!(value instanceof JsonArray array)) {
+            throw new IllegalArgumentException("Expected an array of " + type.getSimpleName() + " constant names");
+        }
+        return Optional.of(array.values().stream()
+                .map(item -> enumConstant(item, type))
+                .toList());
     }
 
     /**
@@ -457,17 +445,6 @@ public final class McpParameters {
     @SuppressWarnings("unchecked")
     private static <T> OptionalValue<T> empty() {
         return (OptionalValue<T>) EMPTY_VALUE;
-    }
-
-    private <E extends Enum<E>> Optional<List<E>> readEnumList(Class<E> type, Function<JsonValue, E> convert) {
-        Objects.requireNonNull(type);
-        if (this == EMPTY) {
-            return Optional.empty();
-        }
-        if (!(value instanceof JsonArray array)) {
-            throw new IllegalArgumentException("Expected an array of " + type.getSimpleName() + " constant names");
-        }
-        return Optional.of(array.values().stream().map(convert).toList());
     }
 
     private static final class EmptyValue implements OptionalValue<Object> {

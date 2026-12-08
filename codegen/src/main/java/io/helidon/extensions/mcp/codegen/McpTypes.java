@@ -65,7 +65,6 @@ final class McpTypes {
     static final TypeName MCP_ICON = TypeName.create("io.helidon.extensions.mcp.server.McpIcon");
     static final TypeName MCP_ICON_THEME = TypeName.create("io.helidon.extensions.mcp.server.McpIconTheme");
     static final TypeName MCP_TOOL_INTERFACE = TypeName.create("io.helidon.extensions.mcp.server.McpTool");
-    static final TypeName MCP_TOOL_INPUT_SCHEMA = TypeName.create("io.helidon.extensions.mcp.server.McpToolInputSchema");
     static final TypeName MCP_PARAMETERS = TypeName.create("io.helidon.extensions.mcp.server.McpParameters");
     static final TypeName MCP_TOOL_RESULT = TypeName.create("io.helidon.extensions.mcp.server.McpToolResult");
     static final TypeName MCP_ELICITATION = TypeName.create("io.helidon.extensions.mcp.server.McpElicitation");

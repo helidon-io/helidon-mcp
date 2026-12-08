@@ -73,8 +73,6 @@
 
         <version.lib.asm>9.10.1</version.lib.asm>
         <version.lib.checkstyle>14.1.0</version.lib.checkstyle>
-        <version.lib.json-schema-validator>3.0.9</version.lib.json-schema-validator>
-        <version.lib.rhino>1.9.2</version.lib.rhino>
         <version.lib.langchain4j.mcp>1.15.1-beta25</version.lib.langchain4j.mcp>
         <version.lib.langchain4j>1.15.1</version.lib.langchain4j>
         <version.lib.mcp-sdk>2.0.0</version.lib.mcp-sdk>
@@ -107,16 +105,6 @@
 
     <dependencyManagement>
         <dependencies>
-            <dependency>
-                <groupId>org.mozilla</groupId>
-                <artifactId>rhino</artifactId>
-                <version>${version.lib.rhino}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.networknt</groupId>
-                <artifactId>json-schema-validator</artifactId>
-                <version>${version.lib.json-schema-validator}</version>
-            </dependency>
             <dependency>
                 <groupId>io.helidon</groupId>
                 <artifactId>helidon-dependencies</artifactId>

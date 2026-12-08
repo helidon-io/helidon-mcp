@@ -18,13 +18,11 @@ package io.helidon.extensions.mcp.codegen;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import io.helidon.codegen.CodegenContext;
 import io.helidon.codegen.CodegenException;
 import io.helidon.codegen.CodegenLogger;
 import io.helidon.codegen.classmodel.ClassModel;
-import io.helidon.codegen.classmodel.Constructor;
 import io.helidon.codegen.classmodel.InnerClass;
 import io.helidon.codegen.classmodel.Method;
 import io.helidon.common.types.AccessModifier;
@@ -52,7 +50,6 @@ import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_DESCRIPTION;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_NAME;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_REQUIRED;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_TOOL;
-import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_TOOL_INPUT_SCHEMA;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_TOOL_INTERFACE;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_TOOL_OUTPUT_SCHEMA;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_TOOL_OUTPUT_SCHEMA_TEXT;
@@ -104,21 +101,17 @@ class McpToolCodegen {
         boolean collection = isCollection(type);
         boolean declared = enumType.hasAnnotation(JSON_SCHEMA);
         boolean required = param.hasAnnotation(MCP_REQUIRED);
-        boolean checkNull = declared && required && !collection && !type.array();
+        boolean requiredDeclaredScalar = declared && required && !collection && !type.array();
         builder.addContent(type).addContent(" ").addContent(argumentName).addContentLine(";")
                 .addContentLine("try {")
-                .addContent(checkNull ? "var value" : argumentName).addContent(" = request.arguments().get(")
+                .addContent(requiredDeclaredScalar ? "var value" : argumentName).addContent(" = request.arguments().get(")
                 .addContentLiteral(param.elementName()).addContent(")");
-        if (checkNull) {
+        if (requiredDeclaredScalar) {
             builder.addContentLine(";")
-                    .addContentLine("if (value.isEmpty()) {")
-                    .addContent("if (request.arguments().asMap().asOptional().filter(args -> args.containsKey(")
+                    .addContentLine("if (value.isEmpty()")
+                    .addContent("        && request.arguments().asMap().asOptional().filter(args -> args.containsKey(")
                     .addContentLiteral(param.elementName()).addContentLine(")).isEmpty()) {")
                     .addContentLine("throw new IllegalArgumentException(\"Value is required\");")
-                    .addContentLine("}")
-                    .addContent("if (!nullable_").addContent(param.elementName()).addContentLine(") {")
-                    .addContentLine("throw new IllegalArgumentException(\"Null is excluded by the input schema\");")
-                    .addContentLine("}")
                     .addContentLine("}")
                     .addContent(argumentName).addContent(" = value");
         }
@@ -129,15 +122,11 @@ class McpToolCodegen {
         } else {
             builder.addContent(".asEnum(");
         }
-        builder.addContent(enumType.typeName()).addContent(".class");
-        if (declared && (type.array() || collection)) {
-            builder.addContent(", allowed_").addContent(param.elementName());
-        }
-        builder.addContent(")");
+        builder.addContent(enumType.typeName()).addContent(".class)");
         if (type.array()) {
             builder.addContent(".map(items -> items.toArray(").addContent(type).addContent("::new))");
         }
-        if (required && !checkNull) {
+        if (required && !requiredDeclaredScalar) {
             builder.addContentLine(".orElseThrow(() -> new IllegalArgumentException(\"Value is required\"));");
         } else if (collection) {
             builder.addContent(".orElseGet(").addContent(List.class).addContentLine("::of);");
@@ -145,7 +134,7 @@ class McpToolCodegen {
             builder.addContentLine(".orElse(null);");
         }
         builder.addContent("}")
-                .addContentLine(" catch (IllegalArgumentException e) {")
+                .addContentLine(" catch (RuntimeException e) {")
                 .addContent("return ").addContent(MCP_TOOL_RESULT).addContent(".builder().error(true).addTextContent(")
                 .addContentLiteral("Invalid argument '" + param.elementName() + "': ")
                 .addContentLine(" + e.getMessage()).build();")
@@ -248,46 +237,14 @@ class McpToolCodegen {
             new McpJsonSchemaCodegen(context, tool).addSchemaMethodBody(createSchema, fields, required);
             tool.addField(field -> field.name("inputSchema").type(TypeNames.STRING)
                             .accessModifier(AccessModifier.PRIVATE).isFinal(true))
-                    .addConstructor(ctor -> initializeInputSchema(tool, ctor, element))
+                    .addConstructor(ctor -> ctor.accessModifier(AccessModifier.PRIVATE)
+                            .addContentLine("inputSchema = createInputSchema();"))
                     .addMethod(createSchema);
             method.addContentLine("return inputSchema;");
         } else {
             method.addContentLine("return \"\";");
         }
         tool.addMethod(method);
-    }
-
-    private void initializeInputSchema(InnerClass.Builder tool, Constructor.Builder ctor, TypedElementInfo element) {
-        ctor.accessModifier(AccessModifier.PRIVATE).addContentLine("inputSchema = createInputSchema();");
-        boolean compiled = false;
-        for (TypedElementInfo param : element.parameterArguments()) {
-            TypeName type = param.typeName();
-            boolean items = type.array() || isCollection(type);
-            if (!items && !param.hasAnnotation(MCP_REQUIRED)) {
-                continue;
-            }
-            var declaredEnum = enumType(type).filter(info -> info.hasAnnotation(JSON_SCHEMA));
-            if (declaredEnum.isEmpty()) {
-                continue;
-            }
-            if (!compiled) {
-                ctor.addContent("var constraints = ").addContent(MCP_TOOL_INPUT_SCHEMA).addContentLine(".create(inputSchema);");
-                compiled = true;
-            }
-            TypeName enumName = declaredEnum.get().typeName();
-            String name = param.elementName();
-            if (items) {
-                tool.addField(field -> field.name("allowed_" + name).accessModifier(AccessModifier.PRIVATE).isFinal(true)
-                        .type(TypeName.builder().type(Set.class).addTypeArgument(enumName).build()));
-                ctor.addContent("allowed_").addContent(name).addContent(" = constraints.allowedEnumItems(")
-                        .addContentLiteral(name).addContent(", ").addContent(enumName).addContentLine(".class);");
-            } else {
-                tool.addField(field -> field.name("nullable_" + name).accessModifier(AccessModifier.PRIVATE).isFinal(true)
-                        .type(TypeNames.PRIMITIVE_BOOLEAN));
-                ctor.addContent("nullable_").addContent(name).addContent(" = constraints.allowsNull(")
-                        .addContentLiteral(name).addContentLine(");");
-            }
-        }
     }
 
     private Optional<TypeInfo> enumType(TypeName type) {

@@ -61,7 +61,6 @@ import io.helidon.extensions.mcp.server.McpServerConfig;
 import io.helidon.extensions.mcp.server.McpSubscribeRequest;
 import io.helidon.extensions.mcp.server.McpTool;
 import io.helidon.extensions.mcp.server.McpToolAnnotations;
-import io.helidon.extensions.mcp.server.McpToolInputSchema;
 import io.helidon.extensions.mcp.server.McpToolRequest;
 import io.helidon.extensions.mcp.server.McpToolResult;
 import io.helidon.extensions.mcp.server.McpUnsubscribeRequest;
@@ -148,7 +147,6 @@ class McpTypesTest {
         checkField(toCheck, checked, fields, "MCP_ICON", McpIcon.class);
         checkField(toCheck, checked, fields, "MCP_ICON_THEME", McpIconTheme.class);
         checkField(toCheck, checked, fields, "MCP_TOOL_INTERFACE", McpTool.class);
-        checkField(toCheck, checked, fields, "MCP_TOOL_INPUT_SCHEMA", McpToolInputSchema.class);
         checkField(toCheck, checked, fields, "MCP_PARAMETERS", McpParameters.class);
         checkField(toCheck, checked, fields, "MCP_TOOL_RESULT", McpToolResult.class);
         checkField(toCheck, checked, fields, "MCP_PROMPT_INTERFACE", McpPrompt.class);
