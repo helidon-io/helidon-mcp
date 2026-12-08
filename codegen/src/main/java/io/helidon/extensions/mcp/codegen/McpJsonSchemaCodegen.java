@@ -21,7 +21,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import io.helidon.codegen.CodegenContext;
 import io.helidon.codegen.classmodel.InnerClass;
@@ -147,30 +146,32 @@ class McpJsonSchemaCodegen {
 
     private void addPropertySchema(Method.Builder method, TypedElementInfo element) {
         TypeName typeName = element.typeName();
-        String description = getDescription(element)
-                .map(text -> "\"description\": " + JsonString.create(text) + ", ")
-                .orElse("");
         method.addContent("builder.append(")
                 .addContentLiteral("\"" + element.elementName() + "\": ")
                 .addContentLine(");");
         if (typeName.array() || isCollection(typeName)) {
+            String description = getDescription(element)
+                    .map(text -> "\"description\": " + JsonString.create(text) + ", ")
+                    .orElse("");
             TypeName itemType = typeName.array()
                     ? typeName.componentType().orElseThrow()
                     : typeName.typeArguments().getFirst();
             method.addContent("builder.append(")
                     .addContentLiteral("{" + description + "\"type\": \"array\", \"items\": ")
                     .addContentLine(");");
-            addValueSchema(method, itemType, "", true);
+            addValueSchema(method, itemType, JsonObject.builder(), true);
             method.addContentLine("builder.append(\"}\");");
         } else {
-            addValueSchema(method, typeName, description, false);
+            JsonObject.Builder property = JsonObject.builder();
+            getDescription(element).ifPresent(description -> property.set("description", description));
+            addValueSchema(method, typeName, property, false);
         }
     }
 
-    private void addValueSchema(Method.Builder method, TypeName typeName, String description, boolean arrayItem) {
+    private void addValueSchema(Method.Builder method, TypeName typeName, JsonObject.Builder property, boolean arrayItem) {
         if (isPrimitiveJsonSchemaType(typeName)) {
             method.addContent("builder.append(")
-                    .addContentLiteral("{" + description + "\"type\": \"" + mapTypeName(typeName) + "\"}")
+                    .addContentLiteral(property.set("type", mapTypeName(typeName)).build().toString())
                     .addContentLine(");");
             return;
         }
@@ -187,17 +188,21 @@ class McpJsonSchemaCodegen {
             method.addContentLine("builder.append(schema);")
                     .addContentLine("}");
         } else {
-            String constants = enumType.get().elementInfo().stream()
+            List<String> constants = enumType.get().elementInfo().stream()
                     .filter(item -> item.kind() == ElementKind.ENUM_CONSTANT)
-                    .map(item -> "\"" + item.elementName() + "\"")
-                    .collect(Collectors.joining(", "));
+                    .map(TypedElementInfo::elementName)
+                    .toList();
             if (enumType.get().hasAnnotation(JSON_SCHEMA)) {
                 addNestedSchema(method, typeName);
                 addEnumItemBuilder(method, typeName);
                 method.addContent("item.set(\"type\", \"string\")");
                 if (!constants.isEmpty()) {
-                    method.addContent(".setStrings(\"enum\", ").addContent(List.class)
-                            .addContent(".of(").addContent(constants).addContent("))");
+                    method.addContent(".setStrings(\"enum\", ").addContent(List.class).addContent(".of(");
+                    method.addContentLiteral(constants.getFirst());
+                    for (int i = 1; i < constants.size(); i++) {
+                        method.addContent(", ").addContentLiteral(constants.get(i));
+                    }
+                    method.addContent("))");
                 } else {
                     method.addContent(".unset(\"enum\").set(\"not\", ").addContent(JsonObject.class).addContent(".empty())");
                 }
@@ -205,9 +210,14 @@ class McpJsonSchemaCodegen {
                         .addContentLine("builder.append(item.build());")
                         .addContentLine("}");
             } else {
-                String constraint = constants.isEmpty() ? "\"not\": {}" : "\"enum\": [" + constants + "]";
+                property.set("type", "string");
+                if (constants.isEmpty()) {
+                    property.set("not", JsonObject.empty());
+                } else {
+                    property.setStrings("enum", constants);
+                }
                 method.addContent("builder.append(")
-                        .addContentLiteral("{" + description + "\"type\": \"string\", " + constraint + "}")
+                        .addContentLiteral(property.build().toString())
                         .addContentLine(");");
             }
         }
