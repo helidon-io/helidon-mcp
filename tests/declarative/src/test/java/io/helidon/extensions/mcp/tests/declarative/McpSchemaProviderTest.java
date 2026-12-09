@@ -177,7 +177,7 @@ class McpSchemaProviderTest {
     }
 
     @Test
-    void distinguishesRequiredNullFromMissingDeclaredEnum() {
+    void bindsOmittedAndExplicitNullForRequiredDeclaredEnum() {
         var server = deploymentServer("""
                 {"type":"null"}
                 """).build().start();
@@ -189,8 +189,8 @@ class McpSchemaProviderTest {
 
             assertAll(() -> assertThat(supplied.booleanValue("isError").orElse(false), is(false)),
                       () -> assertThat(resultText(supplied), is("unspecified")),
-                      () -> assertThat(omitted.booleanValue("isError").orElseThrow(), is(true)),
-                      () -> assertThat(resultText(omitted), is("Invalid argument 'primary': Value is required")));
+                      () -> assertThat(omitted.booleanValue("isError").orElse(false), is(false)),
+                      () -> assertThat(resultText(omitted), is("unspecified")));
         } finally {
             server.stop();
         }

@@ -178,17 +178,17 @@ registration fails with the dialect and input type so the provider can supply a 
 If an enum argument cannot be converted to the declared Java type, the server returns a JSON-RPC error.
 Tool implementations are responsible for enforcing any additional schema constraints they rely on.
 
-The value a tool receives for an unset optional enum depends on how the client sends the argument.
+The value a tool receives depends on the parameter type and how the client sends the argument.
 
-| Optional parameter | Property omitted | Explicit JSON `null` |
+| Enum parameter | Property omitted | Explicit JSON `null` |
 | --- | --- | --- |
 | Unannotated scalar enum | Java `null` | JSON-RPC error |
 | Scalar enum with `@JsonSchema.Schema` | Java `null` | Java `null` |
 | Enum array | Java `null` | JSON-RPC error |
 | `List` or `Collection` of enums | Empty list | JSON-RPC error |
 
-Omitting an enum parameter marked `@Mcp.Required` produces a tool error. A supplied JSON `null` counts as present
-and binds as described in the table.
+`@Mcp.Required` lists the parameter in the input schema's `required` array. The same binding rules apply if a
+client omits the parameter.
 
 Tools are automatically registered when defined within a server class. You can inject `McpToolRequest` as a
 parameter to your tool method. It extends `McpRequest` and provides access to the `McpTool` instance via the `tool()` method.

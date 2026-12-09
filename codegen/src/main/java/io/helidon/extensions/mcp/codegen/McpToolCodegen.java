@@ -100,7 +100,6 @@ class McpToolCodegen {
         }
         boolean collection = isCollection(type);
         boolean declared = enumType.hasAnnotation(JSON_SCHEMA);
-        boolean required = param.hasAnnotation(MCP_REQUIRED);
         builder.addContent(type).addContent(" ").addContent(argumentName).addContent(" = request.arguments().get(")
                 .addContentLiteral(param.elementName()).addContent(")");
         if (type.array() || collection) {
@@ -114,23 +113,10 @@ class McpToolCodegen {
         if (type.array()) {
             builder.addContent(".map(items -> items.toArray(").addContent(type).addContent("::new))");
         }
-        if (collection && !required) {
+        if (collection) {
             builder.addContent(".orElseGet(").addContent(List.class).addContentLine("::of);");
         } else {
             builder.addContentLine(".orElse(null);");
-        }
-        if (required) {
-            builder.addContent("if (").addContent(argumentName).addContent(" == null");
-            if (declared && !collection && !type.array()) {
-                builder.addContentLine("")
-                        .addContent("        && request.arguments().asMap().asOptional().filter(args -> args.containsKey(")
-                        .addContentLiteral(param.elementName()).addContent(")).isEmpty()");
-            }
-            builder.addContentLine(") {")
-                    .addContent("return ").addContent(MCP_TOOL_RESULT).addContent(".builder().error(true).addTextContent(")
-                    .addContentLiteral("Invalid argument '" + param.elementName() + "': Value is required")
-                    .addContentLine(").build();")
-                    .addContentLine("}");
         }
     }
 

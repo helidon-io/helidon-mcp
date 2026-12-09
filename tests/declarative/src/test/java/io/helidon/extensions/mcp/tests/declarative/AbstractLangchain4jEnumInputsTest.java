@@ -34,7 +34,6 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -161,16 +160,16 @@ abstract class AbstractLangchain4jEnumInputsTest {
     }
 
     @Test
-    void rejectsOmittedRequiredEnum() {
+    void bindsOmittedRequiredEnumAsNull() {
         ToolExecutionRequest request = ToolExecutionRequest.builder()
                 .name("requiredFlavor")
                 .arguments("{}")
                 .build();
 
-        var error = assertThrows(ToolExecutionException.class, () -> client.executeTool(request));
+        var result = client.executeTool(request);
 
-        assertAll(() -> assertThat(error.errorCode(), nullValue()),
-                  () -> assertThat(error.getMessage(), is("Invalid argument 'flavor': Value is required")));
+        assertAll(() -> assertThat(result.isError(), is(false)),
+                  () -> assertThat(result.resultText(), is("unspecified")));
     }
 
     @Test
