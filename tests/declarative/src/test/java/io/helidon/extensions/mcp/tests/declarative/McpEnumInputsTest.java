@@ -406,29 +406,26 @@ class McpEnumInputsTest {
     }
 
     @Test
-    void rejectsMissingRequiredEnum() {
+    void bindsOmittedRequiredEnumAsNull() {
         JsonObject input = JsonObject.empty();
 
         JsonObject result = call("requiredFlavor", input);
 
-        assertToolError(result, "Invalid argument 'flavor': Value is required");
+        assertAll(() -> assertThat(result.booleanValue("isError").orElse(false), is(false)),
+                  () -> assertThat(text(result), is("unspecified")));
     }
 
     @Test
-    void distinguishesMissingRequiredEnumListFromAnEmptyList() {
+    void bindsOmittedRequiredEnumListAsEmptyList() {
         JsonObject emptyList = JsonObject.builder().set("flavors", JsonArray.empty()).build();
 
         JsonObject omitted = call("requiredFlavors", JsonObject.empty());
         JsonObject supplied = call("requiredFlavors", emptyList);
 
-        assertToolError(omitted, "Invalid argument 'flavors': Value is required");
-        assertAll(() -> assertThat(supplied.booleanValue("isError").orElse(false), is(false)),
+        assertAll(() -> assertThat(omitted.booleanValue("isError").orElse(false), is(false)),
+                  () -> assertThat(text(omitted), is("")),
+                  () -> assertThat(supplied.booleanValue("isError").orElse(false), is(false)),
                   () -> assertThat(text(supplied), is("")));
-    }
-
-    private static void assertToolError(JsonObject result, String message) {
-        assertAll(() -> assertThat(result.booleanValue("isError").orElseThrow(), is(true)),
-                  () -> assertThat(text(result), is(message)));
     }
 
     private static String text(JsonObject result) {

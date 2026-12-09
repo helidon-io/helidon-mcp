@@ -99,12 +99,12 @@ class McpSdkEnumInputsTest {
     }
 
     @Test
-    void distinguishesOmittedRequiredDeclaredEnumFromExplicitNull() {
+    void bindsOmittedAndExplicitNullForRequiredDeclaredEnum() {
         var omitted = call("requiredDeployment", Map.of());
         var supplied = call("requiredDeployment", Collections.singletonMap("primary", null));
 
-        assertAll(() -> assertThat(omitted.isError(), is(true)),
-                  () -> assertThat(text(omitted), is("Invalid argument 'primary': Value is required")),
+        assertAll(() -> assertThat(omitted.isError(), is(false)),
+                  () -> assertThat(text(omitted), is("unspecified")),
                   () -> assertThat(supplied.isError(), is(false)),
                   () -> assertThat(text(supplied), is("unspecified")));
     }

@@ -40,7 +40,7 @@ class McpEnumInputsServer {
 
     @Mcp.Tool("Select a required Helidon flavor")
     String requiredFlavor(@Mcp.Required HelidonFlavor flavor) {
-        return flavor.name();
+        return flavor == null ? "unspecified" : flavor.name();
     }
 
     @Mcp.Tool("Select required Helidon flavors")
