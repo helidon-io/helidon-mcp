@@ -28,11 +28,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static io.helidon.jsonrpc.core.JsonRpcError.INTERNAL_ERROR;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.startsWith;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -167,7 +169,8 @@ abstract class AbstractLangchain4jEnumInputsTest {
 
         var error = assertThrows(ToolExecutionException.class, () -> client.executeTool(request));
 
-        assertThat(error.getMessage(), is("Invalid argument 'flavor': Value is required"));
+        assertAll(() -> assertThat(error.errorCode(), nullValue()),
+                  () -> assertThat(error.getMessage(), is("Invalid argument 'flavor': Value is required")));
     }
 
     @Test
@@ -181,7 +184,7 @@ abstract class AbstractLangchain4jEnumInputsTest {
 
         var error = assertThrows(ToolExecutionException.class, () -> client.executeTool(request));
 
-        assertThat(error.getMessage(), startsWith("Invalid argument 'deployment': "));
+        assertThat(error.errorCode(), is(INTERNAL_ERROR));
     }
 
     @Test
@@ -209,7 +212,8 @@ abstract class AbstractLangchain4jEnumInputsTest {
 
         var exception = assertThrows(ToolExecutionException.class, () -> client.executeTool(request));
 
-        assertThat(exception.getMessage(), is("Invalid argument 'flavor': Expected a string naming a HelidonFlavor constant"));
+        assertAll(() -> assertThat(exception.errorCode(), is(INTERNAL_ERROR)),
+                  () -> assertThat(exception.getMessage(), endsWith("Expected a string naming a HelidonFlavor constant")));
     }
 
     @Test
@@ -277,7 +281,8 @@ abstract class AbstractLangchain4jEnumInputsTest {
 
         var exception = assertThrows(ToolExecutionException.class, () -> client.executeTool(request));
 
-        assertThat(exception.getMessage(), is("Invalid argument 'flavors': Expected an array of HelidonFlavor constant names"));
+        assertAll(() -> assertThat(exception.errorCode(), is(INTERNAL_ERROR)),
+                  () -> assertThat(exception.getMessage(), endsWith("Expected an array of HelidonFlavor constant names")));
     }
 
     @Test
@@ -291,7 +296,8 @@ abstract class AbstractLangchain4jEnumInputsTest {
 
         var exception = assertThrows(ToolExecutionException.class, () -> client.executeTool(request));
 
-        assertThat(exception.getMessage(), is("Invalid argument 'flavor': Unknown HelidonFlavor constant: UNKNOWN"));
+        assertAll(() -> assertThat(exception.errorCode(), is(INTERNAL_ERROR)),
+                  () -> assertThat(exception.getMessage(), endsWith("Unknown HelidonFlavor constant: UNKNOWN")));
     }
 
     @Test
@@ -305,7 +311,8 @@ abstract class AbstractLangchain4jEnumInputsTest {
 
         var exception = assertThrows(ToolExecutionException.class, () -> client.executeTool(request));
 
-        assertThat(exception.getMessage(), is("Invalid argument 'flavors': Unknown HelidonFlavor constant: UNKNOWN"));
+        assertAll(() -> assertThat(exception.errorCode(), is(INTERNAL_ERROR)),
+                  () -> assertThat(exception.getMessage(), endsWith("Unknown HelidonFlavor constant: UNKNOWN")));
     }
 
     private ToolSpecification tool(String name) {

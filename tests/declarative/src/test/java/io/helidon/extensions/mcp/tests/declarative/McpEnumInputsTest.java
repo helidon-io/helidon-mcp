@@ -21,7 +21,9 @@ import io.helidon.json.JsonArray;
 import io.helidon.json.JsonObject;
 import io.helidon.json.JsonParser;
 import io.helidon.json.JsonValue;
+import io.helidon.jsonrpc.core.JsonRpcError;
 import io.helidon.webclient.jsonrpc.JsonRpcClient;
+import io.helidon.webclient.jsonrpc.JsonRpcClientResponse;
 import io.helidon.webserver.WebServer;
 import io.helidon.webserver.testing.junit5.ServerTest;
 
@@ -31,7 +33,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertAll;
 
 @ServerTest
@@ -213,10 +214,9 @@ class McpEnumInputsTest {
     void reportsDeclaredEnumConversionError() {
         JsonObject input = JsonObject.builder().set("deployment", "PRODUCTION").build();
 
-        JsonObject result = call("deployment", input);
+        JsonRpcError error = callError("deployment", input);
 
-        assertAll(() -> assertThat(result.booleanValue("isError").orElseThrow(), is(true)),
-                  () -> assertThat(text(result), startsWith("Invalid argument 'deployment': ")));
+        assertThat(error.code(), is(JsonRpcError.INTERNAL_ERROR));
     }
 
     @Test
@@ -349,9 +349,7 @@ class McpEnumInputsTest {
                 {"flavors":null}
                 """).readJsonObject();
 
-        JsonObject result = call("flavorArray", input);
-
-        assertToolError(result, "Invalid argument 'flavors': Expected an array of HelidonFlavor constant names");
+        assertCallError("flavorArray", input, "Expected an array of HelidonFlavor constant names");
     }
 
     @Test
@@ -360,9 +358,7 @@ class McpEnumInputsTest {
                 {"flavors":["SE","UNKNOWN"]}
                 """).readJsonObject();
 
-        JsonObject result = call("flavorArray", input);
-
-        assertToolError(result, "Invalid argument 'flavors': Unknown HelidonFlavor constant: UNKNOWN");
+        assertCallError("flavorArray", input, "Unknown HelidonFlavor constant: UNKNOWN");
     }
 
     @Test
@@ -380,18 +376,14 @@ class McpEnumInputsTest {
                 {"projectName":"example","flavor":null}
                 """).readJsonObject();
 
-        JsonObject result = call("createProject", input);
-
-        assertToolError(result, "Invalid argument 'flavor': Expected a string naming a HelidonFlavor constant");
+        assertCallError("createProject", input, "Expected a string naming a HelidonFlavor constant");
     }
 
     @Test
     void rejectsUnknownEnumName() {
         JsonObject input = JsonObject.builder().set("projectName", "example").set("flavor", "UNKNOWN").build();
 
-        JsonObject result = call("createProject", input);
-
-        assertToolError(result, "Invalid argument 'flavor': Unknown HelidonFlavor constant: UNKNOWN");
+        assertCallError("createProject", input, "Unknown HelidonFlavor constant: UNKNOWN");
     }
 
     @Test
@@ -400,9 +392,7 @@ class McpEnumInputsTest {
                 {"flavors":null}
                 """).readJsonObject();
 
-        JsonObject result = call("flavors", input);
-
-        assertToolError(result, "Invalid argument 'flavors': Expected an array of HelidonFlavor constant names");
+        assertCallError("flavors", input, "Expected an array of HelidonFlavor constant names");
     }
 
     @ParameterizedTest
@@ -412,9 +402,7 @@ class McpEnumInputsTest {
                 {"flavors":["SE",null]}
                 """).readJsonObject();
 
-        JsonObject result = call(tool, input);
-
-        assertToolError(result, "Invalid argument 'flavors': Expected a string naming a HelidonFlavor constant");
+        assertCallError(tool, input, "Expected a string naming a HelidonFlavor constant");
     }
 
     @Test
@@ -448,13 +436,29 @@ class McpEnumInputsTest {
     }
 
     private JsonObject call(String tool, JsonObject arguments) {
-        try (var response = client.rpcMethod("tools/call")
+        try (var response = submitCall(tool, arguments)) {
+            return response.result().orElseThrow().asJsonObject();
+        }
+    }
+
+    private void assertCallError(String tool, JsonObject arguments, String message) {
+        JsonRpcError error = callError(tool, arguments);
+        assertAll(() -> assertThat(error.code(), is(JsonRpcError.INTERNAL_ERROR)),
+                  () -> assertThat(error.message(), is(message)));
+    }
+
+    private JsonRpcError callError(String tool, JsonObject arguments) {
+        try (var response = submitCall(tool, arguments)) {
+            return response.error().orElseThrow(() -> new AssertionError("Expected a JSON-RPC error for tool " + tool));
+        }
+    }
+
+    private JsonRpcClientResponse submitCall(String tool, JsonObject arguments) {
+        return client.rpcMethod("tools/call")
                 .rpcId(1)
                 .param("name", tool)
                 .param("arguments", arguments)
-                .submit()) {
-            return response.result().orElseThrow().asJsonObject();
-        }
+                .submit();
     }
 
     private JsonObject schema(String toolName) {

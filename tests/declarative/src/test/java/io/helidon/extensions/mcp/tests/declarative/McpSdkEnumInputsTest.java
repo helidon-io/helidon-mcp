@@ -15,6 +15,7 @@
  */
 package io.helidon.extensions.mcp.tests.declarative;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -24,6 +25,7 @@ import io.helidon.webserver.testing.junit5.ServerTest;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
+import io.modelcontextprotocol.spec.McpError;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,8 +34,8 @@ import org.junit.jupiter.api.Test;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @ServerTest
 class McpSdkEnumInputsTest {
@@ -97,19 +99,21 @@ class McpSdkEnumInputsTest {
     }
 
     @Test
-    void reportsOmittedRequiredDeclaredEnumAsToolError() {
-        var result = call("requiredDeployment", Map.of());
+    void distinguishesOmittedRequiredDeclaredEnumFromExplicitNull() {
+        var omitted = call("requiredDeployment", Map.of());
+        var supplied = call("requiredDeployment", Collections.singletonMap("primary", null));
 
-        assertAll(() -> assertThat(result.isError(), is(true)),
-                  () -> assertThat(text(result), is("Invalid argument 'primary': Value is required")));
+        assertAll(() -> assertThat(omitted.isError(), is(true)),
+                  () -> assertThat(text(omitted), is("Invalid argument 'primary': Value is required")),
+                  () -> assertThat(supplied.isError(), is(false)),
+                  () -> assertThat(text(supplied), is("unspecified")));
     }
 
     @Test
-    void reportsDeclaredEnumConversionFailureAsToolError() {
-        var result = call("deployment", Map.of("deployment", "PRODUCTION"));
+    void reportsDeclaredEnumConversionFailureAsJsonRpcError() {
+        var error = assertThrows(McpError.class, () -> call("deployment", Map.of("deployment", "PRODUCTION")));
 
-        assertAll(() -> assertThat(result.isError(), is(true)),
-                  () -> assertThat(text(result), startsWith("Invalid argument 'deployment': ")));
+        assertThat(error.getJsonRpcError().code(), is(McpSchema.ErrorCodes.INTERNAL_ERROR));
     }
 
     private static String text(McpSchema.CallToolResult result) {
