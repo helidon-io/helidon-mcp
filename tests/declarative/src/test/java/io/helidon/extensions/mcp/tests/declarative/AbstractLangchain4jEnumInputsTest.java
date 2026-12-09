@@ -32,6 +32,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -125,6 +126,62 @@ abstract class AbstractLangchain4jEnumInputsTest {
         var result = client.executeTool(request);
 
         assertThat(result.resultText(), is("MONDAY"));
+    }
+
+    @Test
+    void bindsMixedEnumRepresentations() {
+        ToolExecutionRequest request = ToolExecutionRequest.builder()
+                .name("deploymentPlan")
+                .arguments("""
+                        {"primary":{"environment":"PRODUCTION"},"alternatives":["DEVELOPMENT","PRODUCTION"]}
+                        """)
+                .build();
+
+        var result = client.executeTool(request);
+
+        assertAll(() -> assertThat(result.isError(), is(false)),
+                  () -> assertThat(result.resultText(), is("PRODUCTION:DEVELOPMENT,PRODUCTION")));
+    }
+
+    @Test
+    void bindsEnumVarargsInInputOrder() {
+        ToolExecutionRequest request = ToolExecutionRequest.builder()
+                .name("deploymentVarargs")
+                .arguments("""
+                        {"deployments":["PRODUCTION","DEVELOPMENT","PRODUCTION"]}
+                        """)
+                .build();
+
+        var result = client.executeTool(request);
+
+        assertAll(() -> assertThat(result.isError(), is(false)),
+                  () -> assertThat(result.resultText(), is("PRODUCTION,DEVELOPMENT,PRODUCTION")));
+    }
+
+    @Test
+    void rejectsOmittedRequiredEnum() {
+        ToolExecutionRequest request = ToolExecutionRequest.builder()
+                .name("requiredFlavor")
+                .arguments("{}")
+                .build();
+
+        var error = assertThrows(ToolExecutionException.class, () -> client.executeTool(request));
+
+        assertThat(error.getMessage(), is("Invalid argument 'flavor': Value is required"));
+    }
+
+    @Test
+    void reportsDeclaredEnumConversionError() {
+        ToolExecutionRequest request = ToolExecutionRequest.builder()
+                .name("deployment")
+                .arguments("""
+                        {"deployment":"PRODUCTION"}
+                        """)
+                .build();
+
+        var error = assertThrows(ToolExecutionException.class, () -> client.executeTool(request));
+
+        assertThat(error.getMessage(), startsWith("Invalid argument 'deployment': "));
     }
 
     @Test
