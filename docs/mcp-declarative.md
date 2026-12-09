@@ -175,17 +175,17 @@ has no matching provider, startup fails with the name of the input type.
 An anonymous provider schema inherits Draft 2020-12 from the enclosing tool schema. If it declares another dialect,
 registration fails with the dialect and input type so the provider can supply a compatible schema.
 
-If an enum argument cannot be converted to the declared Java type, `tools/call` returns a tool error.
+If an enum argument cannot be converted to the declared Java type, the server returns a JSON-RPC error.
 Tool implementations are responsible for enforcing any additional schema constraints they rely on.
 
 The value a tool receives for an unset optional enum depends on how the client sends the argument.
 
 | Optional parameter | Property omitted | Explicit JSON `null` |
 | --- | --- | --- |
-| Unannotated scalar enum | Java `null` | Tool error |
+| Unannotated scalar enum | Java `null` | JSON-RPC error |
 | Scalar enum with `@JsonSchema.Schema` | Java `null` | Java `null` |
-| Enum array | Java `null` | Tool error |
-| `List` or `Collection` of enums | Empty list | Tool error |
+| Enum array | Java `null` | JSON-RPC error |
+| `List` or `Collection` of enums | Empty list | JSON-RPC error |
 
 Omitting an enum parameter marked `@Mcp.Required` produces a tool error. A supplied JSON `null` counts as present
 and binds as described in the table.

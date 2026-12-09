@@ -101,20 +101,8 @@ class McpToolCodegen {
         boolean collection = isCollection(type);
         boolean declared = enumType.hasAnnotation(JSON_SCHEMA);
         boolean required = param.hasAnnotation(MCP_REQUIRED);
-        boolean requiredDeclaredScalar = declared && required && !collection && !type.array();
-        builder.addContent(type).addContent(" ").addContent(argumentName).addContentLine(";")
-                .addContentLine("try {")
-                .addContent(requiredDeclaredScalar ? "var value" : argumentName).addContent(" = request.arguments().get(")
+        builder.addContent(type).addContent(" ").addContent(argumentName).addContent(" = request.arguments().get(")
                 .addContentLiteral(param.elementName()).addContent(")");
-        if (requiredDeclaredScalar) {
-            builder.addContentLine(";")
-                    .addContentLine("if (value.isEmpty()")
-                    .addContent("        && request.arguments().asMap().asOptional().filter(args -> args.containsKey(")
-                    .addContentLiteral(param.elementName()).addContentLine(")).isEmpty()) {")
-                    .addContentLine("throw new IllegalArgumentException(\"Value is required\");")
-                    .addContentLine("}")
-                    .addContent(argumentName).addContent(" = value");
-        }
         if (type.array() || collection) {
             builder.addContent(".asEnumList(");
         } else if (declared) {
@@ -126,19 +114,24 @@ class McpToolCodegen {
         if (type.array()) {
             builder.addContent(".map(items -> items.toArray(").addContent(type).addContent("::new))");
         }
-        if (required && !requiredDeclaredScalar) {
-            builder.addContentLine(".orElseThrow(() -> new IllegalArgumentException(\"Value is required\"));");
-        } else if (collection) {
+        if (collection && !required) {
             builder.addContent(".orElseGet(").addContent(List.class).addContentLine("::of);");
         } else {
             builder.addContentLine(".orElse(null);");
         }
-        builder.addContent("}")
-                .addContentLine(" catch (RuntimeException e) {")
-                .addContent("return ").addContent(MCP_TOOL_RESULT).addContent(".builder().error(true).addTextContent(")
-                .addContentLiteral("Invalid argument '" + param.elementName() + "': ")
-                .addContentLine(" + e.getMessage()).build();")
-                .addContentLine("}");
+        if (required) {
+            builder.addContent("if (").addContent(argumentName).addContent(" == null");
+            if (declared && !collection && !type.array()) {
+                builder.addContentLine("")
+                        .addContent("        && request.arguments().asMap().asOptional().filter(args -> args.containsKey(")
+                        .addContentLiteral(param.elementName()).addContent(")).isEmpty()");
+            }
+            builder.addContentLine(") {")
+                    .addContent("return ").addContent(MCP_TOOL_RESULT).addContent(".builder().error(true).addTextContent(")
+                    .addContentLiteral("Invalid argument '" + param.elementName() + "': Value is required")
+                    .addContentLine(").build();")
+                    .addContentLine("}");
+        }
     }
 
     private static String numberAccessor(TypeName typeName) {
