@@ -17,6 +17,7 @@ package io.helidon.extensions.mcp.codegen;
 
 import java.lang.System.Logger.Level;
 import java.util.Collection;
+import java.util.List;
 import java.util.stream.Collectors;
 
 import io.helidon.codegen.CodegenContext;
@@ -25,6 +26,7 @@ import io.helidon.codegen.CodegenLogger;
 import io.helidon.codegen.CodegenUtil;
 import io.helidon.codegen.RoundContext;
 import io.helidon.codegen.classmodel.ClassModel;
+import io.helidon.codegen.classmodel.Constructor;
 import io.helidon.codegen.classmodel.Method;
 import io.helidon.codegen.spi.CodegenExtension;
 import io.helidon.common.types.AccessModifier;
@@ -81,6 +83,11 @@ final class McpCodegen implements CodegenExtension {
         }
     }
 
+    @Override
+    public void processingOver(RoundContext roundContext) {
+        toolCodegen.validateSchemas(roundContext);
+    }
+
     private void process(RoundContext roundCtx, TypeInfo type) {
         if (type.kind() != ElementKind.CLASS && type.kind() != ElementKind.INTERFACE) {
             throw new CodegenException("Type annotated with " + MCP_SERVER.fqName() + " must be a class or an interface.",
@@ -104,28 +111,53 @@ final class McpCodegen implements CodegenExtension {
                 .accessModifier(AccessModifier.PACKAGE_PRIVATE)
                 .addAnnotation(Annotation.create(SERVICE_ANNOTATION_SINGLETON));
 
-        serverClassModel.addField(delegate -> delegate
-                .accessModifier(AccessModifier.PRIVATE)
-                .type(type.typeName())
-                .name("delegate"));
-
-        serverClassModel.addConstructor(constructor -> {
-            constructor.accessModifier(AccessModifier.PACKAGE_PRIVATE);
-            constructor.addContent("delegate = ")
-                    .addContent(SERVICES)
-                    .addContent(".get(")
-                    .addContent(type.typeName())
-                    .addContentLine(".class);");
-        });
-
-        toolCodegen.generate(serverClassModel, type);
+        var constructor = Constructor.builder().accessModifier(AccessModifier.PACKAGE_PRIVATE);
+        addDelegate(serverClassModel, constructor, mcpServerType, "delegate");
+        toolCodegen.generate(serverClassModel, type, "delegate");
         promptCodegen.generate(serverClassModel, type);
         resourceCodegen.generate(serverClassModel, type);
         completionCodegen.generate(serverClassModel, type);
 
+        List<TypeName> handlers = type.annotation(MCP_SERVER).typeValues("handlers").orElseGet(List::of)
+                .stream()
+                .distinct()
+                .toList();
+        for (int i = 0; i < handlers.size(); i++) {
+            TypeName handler = handlers.get(i);
+            TypeInfo handlerInfo = roundCtx.types().stream()
+                    .filter(candidate -> candidate.typeName().equals(handler))
+                    .findFirst()
+                    .orElseThrow(() -> new CodegenException("MCP handler " + handler.fqName()
+                                                                   + " must declare tools or resources and be compiled "
+                                                                   + "together with its @Mcp.Server",
+                                                           type.originatingElementValue()));
+            if (handlerInfo.kind() != ElementKind.CLASS || handlerInfo.hasAnnotation(MCP_SERVER)) {
+                throw new CodegenException("MCP handler must be a class without @Mcp.Server: " + handler.fqName(),
+                                           type.originatingElementValue());
+            }
+            String delegate = "handler" + i;
+            addDelegate(serverClassModel, constructor, handler, delegate);
+            toolCodegen.generate(serverClassModel, handlerInfo, delegate);
+            resourceCodegen.generateResources(serverClassModel, handlerInfo, delegate);
+        }
+
+        serverClassModel.addConstructor(constructor);
         serverClassModel.addMethod(method -> addRoutingMethod(method, type));
         roundCtx.addGeneratedType(generatedType, serverClassModel, mcpServerType, type.originatingElementValue());
         recorder.clear();
+    }
+
+    private static void addDelegate(ClassModel.Builder model, Constructor.Builder constructor, TypeName type, String name) {
+        model.addField(field -> field.accessModifier(AccessModifier.PRIVATE)
+                .isFinal(true)
+                .type(type)
+                .name(name));
+        constructor.addContent(name)
+                .addContent(" = ")
+                .addContent(SERVICES)
+                .addContent(".get(")
+                .addContent(type)
+                .addContentLine(".class);");
     }
 
     private void addRoutingMethod(Method.Builder method, TypeInfo type) {

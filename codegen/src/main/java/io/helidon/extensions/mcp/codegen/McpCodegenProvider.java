@@ -23,7 +23,9 @@ import io.helidon.codegen.spi.CodegenExtension;
 import io.helidon.codegen.spi.CodegenExtensionProvider;
 import io.helidon.common.types.TypeName;
 
+import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_RESOURCE;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_SERVER;
+import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_TOOL;
 
 /**
  * MCP code generator provider.
@@ -37,7 +39,7 @@ public class McpCodegenProvider implements CodegenExtensionProvider {
 
     @Override
     public Set<TypeName> supportedAnnotations() {
-        return Set.of(MCP_SERVER);
+        return Set.of(MCP_SERVER, MCP_TOOL, MCP_RESOURCE);
     }
 
     @Override
