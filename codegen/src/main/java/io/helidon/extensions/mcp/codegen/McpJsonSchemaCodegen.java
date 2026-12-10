@@ -16,12 +16,15 @@
 
 package io.helidon.extensions.mcp.codegen;
 
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import io.helidon.codegen.CodegenContext;
 import io.helidon.codegen.classmodel.InnerClass;
@@ -31,6 +34,7 @@ import io.helidon.common.types.ElementKind;
 import io.helidon.common.types.TypeName;
 import io.helidon.common.types.TypeNames;
 import io.helidon.common.types.TypedElementInfo;
+import io.helidon.json.JsonArray;
 import io.helidon.json.JsonBoolean;
 import io.helidon.json.JsonObject;
 import io.helidon.json.JsonParser;
@@ -52,16 +56,18 @@ class McpJsonSchemaCodegen {
 
     private final CodegenContext context;
     private final InnerClass.Builder tool;
+    private final UUID toolSchemaId;
     private final Map<TypeName, String> providerFields = new HashMap<>();
-    private final Map<TypeName, String> sharedEnumSchemas = new LinkedHashMap<>();
+    private final Map<TypeName, String> enumSchemas = new LinkedHashMap<>();
 
-    McpJsonSchemaCodegen(CodegenContext context, InnerClass.Builder tool) {
+    McpJsonSchemaCodegen(CodegenContext context, InnerClass.Builder tool, String toolClassName) {
         this.context = context;
         this.tool = tool;
+        this.toolSchemaId = UUID.nameUUIDFromBytes(toolClassName.getBytes(StandardCharsets.UTF_8));
     }
 
     void addSchemaMethodBody(Method.Builder method, List<TypedElementInfo> fields, List<String> required) {
-        addSharedEnumSchemas(method, fields);
+        addEnumSchemas(method, fields);
         method.addContentLine("var builder = new StringBuilder();");
         method.addContentLine("builder.append(\"{\");");
         method.addContentLine("builder.append(\"\\\"type\\\": \\\"object\\\", \\\"properties\\\": {\");");
@@ -88,7 +94,7 @@ class McpJsonSchemaCodegen {
             }
             method.addContentLine("builder.append(\"]\");");
         }
-        if (!sharedEnumSchemas.isEmpty()) {
+        if (!enumSchemas.isEmpty()) {
             method.addContentLine("var declaredEnums = definitions.build();")
                     .addContentLine("if (declaredEnums.size() > 0) {")
                     .addContentLine("builder.append(\", \\\"$defs\\\": \").append(declaredEnums);")
@@ -168,31 +174,75 @@ class McpJsonSchemaCodegen {
         }
     }
 
-    private void addSharedEnumSchemas(Method.Builder method, List<TypedElementInfo> fields) {
+    private void addEnumSchemas(Method.Builder method, List<TypedElementInfo> fields) {
         Set<TypeName> seen = new HashSet<>();
+        Set<TypeName> repeated = new HashSet<>();
+        Set<TypeName> items = new HashSet<>();
         for (TypedElementInfo field : fields) {
-            TypeName type = valueType(field.typeName());
-            if (!seen.add(type) && context.typeInfo(type)
+            TypeName fieldType = field.typeName();
+            TypeName type = valueType(fieldType);
+            boolean item = fieldType.array() || isCollection(fieldType);
+            if (item) {
+                items.add(type);
+            }
+            boolean alreadySeen = !seen.add(type);
+            if (alreadySeen) {
+                repeated.add(type);
+            }
+            if ((item || alreadySeen) && context.typeInfo(type)
                     .filter(info -> info.kind() == ElementKind.ENUM && info.hasAnnotation(JSON_SCHEMA)).isPresent()) {
-                sharedEnumSchemas.computeIfAbsent(type, ignored -> "enum" + sharedEnumSchemas.size());
+                enumSchemas.computeIfAbsent(type, ignored -> "enum" + enumSchemas.size());
             }
         }
-        if (sharedEnumSchemas.isEmpty()) {
+        if (enumSchemas.isEmpty()) {
             return;
         }
 
         // Document-local references let clients keep definitions when translating the tool schema.
         method.addContent("var definitions = ").addContent(JsonObject.class).addContentLine(".builder();");
-        for (var entry : sharedEnumSchemas.entrySet()) {
-            String name = entry.getValue();
-            addProviderSchema(method, entry.getKey(), name);
-            method.addContent("if (").addContent(name).addContent(" instanceof ").addContent(JsonObject.class)
-                    .addContentLine(" object && object.containsKey(\"$id\")) {")
-                    .addContent("definitions.set(").addContentLiteral(name).addContent(", ").addContent(name).addContentLine(");")
-                    .addContent(name).addContent(" = ").addContent(JsonObject.class).addContent(".builder().set(\"$ref\", ")
-                    .addContentLiteral("#/$defs/" + name).addContentLine(").build();")
-                    .addContentLine("}");
+        enumSchemas.forEach((type, name) -> addEnumDefinition(method, type, name, items.contains(type), repeated.contains(type)));
+    }
+
+    private void addEnumDefinition(Method.Builder method, TypeName type, String name, boolean item, boolean repeated) {
+        addProviderSchema(method, type, name);
+        method.addContent("if (").addContent(name).addContent(" instanceof ").addContent(JsonObject.class)
+                .addContent(" object");
+        if (!item) {
+            method.addContent(" && object.containsKey(\"$id\")");
+        } else if (!repeated) {
+            method.addContent(" && !object.containsKey(\"$id\")");
         }
+        method.addContentLine(") {");
+        if (item) {
+            if (repeated) {
+                method.addContentLine("if (!object.containsKey(\"$id\")) {");
+            }
+            addAnonymousEnumResource(method, name);
+            if (repeated) {
+                method.addContentLine("}");
+            }
+        }
+        method.addContent("definitions.set(").addContentLiteral(name).addContent(", ").addContent(name).addContentLine(");")
+                .addContent(name).addContent(" = ").addContent(JsonObject.class).addContent(".builder().set(\"$ref\", ")
+                .addContentLiteral("#/$defs/" + name).addContentLine(").build();")
+                .addContentLine("}");
+    }
+
+    private void addAnonymousEnumResource(Method.Builder method, String name) {
+        // A query-only identifier creates a resource while preserving the document's path for relative references.
+        String id = "?helidon-mcp-enum=" + toolSchemaId + "-" + name;
+        method.addContent("var resource = ").addContent(JsonObject.class)
+                .addContent(".builder().from(object).set(\"$id\", ").addContentLiteral(id).addContentLine(");");
+        // Keep a root $ref as an applicator so validators can enter the new resource before following it.
+        method.addContentLine("object.value(\"$ref\").ifPresent(ref -> {")
+                .addContent("var clauses = new ").addContent(ArrayList.class)
+                .addContent("<>(object.arrayValue(\"allOf\").orElseGet(").addContent(JsonArray.class)
+                .addContentLine("::empty).values());")
+                .addContent("clauses.add(").addContent(JsonObject.class).addContentLine(".builder().set(\"$ref\", ref).build());")
+                .addContent("resource.unset(\"$ref\").set(\"allOf\", ").addContent(JsonArray.class)
+                .addContentLine(".create(clauses));")
+                .addContentLine("});")
+                .addContent(name).addContentLine(" = resource.build();");
     }
 
     private void addPropertySchema(Method.Builder method, TypedElementInfo element) {
@@ -217,9 +267,9 @@ class McpJsonSchemaCodegen {
     }
 
     private void addValueSchema(Method.Builder method, TypeName typeName, JsonObject.Builder property) {
-        String shared = sharedEnumSchemas.get(typeName);
-        if (shared != null) {
-            method.addContent("builder.append(").addContent(shared).addContentLine(");");
+        String enumSchema = enumSchemas.get(typeName);
+        if (enumSchema != null) {
+            method.addContent("builder.append(").addContent(enumSchema).addContentLine(");");
             return;
         }
         if (isPrimitiveJsonSchemaType(typeName)) {
