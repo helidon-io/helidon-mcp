@@ -22,7 +22,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import io.helidon.codegen.CodegenException;
-import io.helidon.codegen.classmodel.ClassModel;
 import io.helidon.codegen.classmodel.ContentBuilder;
 import io.helidon.codegen.classmodel.Field;
 import io.helidon.codegen.classmodel.InnerClass;
@@ -168,7 +167,7 @@ class McpCodegenUtil {
      * @param classModel generated class
      * @param type generic type
      */
-    static void addToListMethod(ClassModel.Builder classModel, TypeName type) {
+    static void addToListMethod(InnerClass.Builder classModel, TypeName type) {
         TypeName typeList = ResolvedType.create(TypeName.builder(LIST)
                                                         .addTypeArgument(type)
                                                         .build()).type();

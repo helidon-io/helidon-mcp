@@ -97,6 +97,13 @@ public final class Mcp {
          * @return server name
          */
         String value() default "mcp-server";
+
+        /**
+         * Additional Helidon service classes compiled with this server that declare tools and resources.
+         *
+         * @return classes declaring tool or resource methods
+         */
+        Class<?>[] handlers() default {};
     }
 
     /**

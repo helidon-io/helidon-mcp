@@ -57,6 +57,24 @@ class McpServer {
 }
 ```
 
+#### Organizing handlers across classes
+
+Use `handlers` on `@Mcp.Server` to include `@Mcp.Tool` and `@Mcp.Resource` methods from other classes. They are registered
+alongside methods declared on the server itself, under the same endpoint and configuration. The classes must be Helidon
+services so that the generated server can look them up and their dependencies can be injected.
+Compile the handler classes and the server together. Handler classes from precompiled dependencies are not supported.
+
+```java
+@Mcp.Server(value = "Calendar", handlers = {CalendarTools.class, CalendarResources.class})
+@Mcp.Path("/calendar")
+class CalendarServer {
+}
+```
+
+For example, mark `CalendarTools` and `CalendarResources` with `@Service.Singleton`, not `@Mcp.Server`. The generated server
+calls the handler methods directly: use public classes and methods when they are in a different package. Different classes
+on the same server must not declare the same tool name or resource URI.
+
 #### Configuration
 
 - **`@Mcp.Server`**: Defines the class as an MCP server and can override the default server name.
@@ -236,6 +254,9 @@ public record Foo(String bar) {
 
 Use JSON Schema to validate and describe input parameters and their structure. You can define schemas via the `@JsonSchema.Schema`
 annotation. The complete documentation is available on [Helidon documentation](https://helidon.io/docs/v4/se/json/schema).
+
+POJO tool inputs and classes referenced by `@Mcp.ToolOutputSchema` require a generated schema provider. Add
+`@JsonSchema.Schema` to the type and enable Helidon's JSON Schema annotation processor when compiling that type.
 
 #### Tool Result
 

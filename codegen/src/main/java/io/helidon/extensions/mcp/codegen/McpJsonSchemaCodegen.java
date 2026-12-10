@@ -17,9 +17,13 @@
 package io.helidon.extensions.mcp.codegen;
 
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
+import io.helidon.codegen.CodegenException;
+import io.helidon.codegen.RoundContext;
 import io.helidon.codegen.classmodel.Method;
 import io.helidon.common.types.TypeName;
 import io.helidon.common.types.TypeNames;
@@ -36,15 +40,14 @@ import static io.helidon.extensions.mcp.codegen.McpTypes.SERVICES;
 class McpJsonSchemaCodegen {
     private static final TypeName GENERATOR = TypeName.create(McpCodegen.class);
     private static final TypeName COLLECTION = TypeName.create(Collection.class);
+    private static final TypeName JSON_SCHEMA_PROVIDER = TypeName.create("io.helidon.json.schema.spi.JsonSchemaProvider");
 
-    private McpJsonSchemaCodegen() {
-    }
+    private final Map<TypeName, TypedElementInfo> requiredSchemas = new LinkedHashMap<>();
 
-    static void addSchemaMethodBody(Method.Builder method, List<TypedElementInfo> fields) {
-        addSchemaMethodBody(method, fields, List.of());
-    }
-
-    static void addSchemaMethodBody(Method.Builder method, List<TypedElementInfo> fields, List<String> required) {
+    void addSchemaMethodBody(Method.Builder method,
+                             List<TypedElementInfo> fields,
+                             List<String> required,
+                             TypedElementInfo tool) {
         method.addContentLine("var builder = new StringBuilder();");
         method.addContentLine("builder.append(\"{\");");
         method.addContentLine("builder.append(\"\\\"type\\\": \\\"object\\\", \\\"properties\\\": {\");");
@@ -52,7 +55,7 @@ class McpJsonSchemaCodegen {
         int n = fields.size();
         for (int i = 0; i < n; i++) {
             TypedElementInfo field = fields.get(i);
-            addPropertySchema(method, field);
+            addPropertySchema(method, field, tool);
             if (i < n - 1) {
                 method.addContentLine("builder.append(\", \");");
             }
@@ -75,7 +78,7 @@ class McpJsonSchemaCodegen {
         method.addContentLine("return builder.toString();");
     }
 
-    private static void addPropertySchema(Method.Builder method, TypedElementInfo element) {
+    private void addPropertySchema(Method.Builder method, TypedElementInfo element, TypedElementInfo tool) {
         TypeName typeName = element.typeName();
         Optional<String> description = getDescription(element);
         if (isPrimitiveJsonSchemaType(typeName)) {
@@ -109,11 +112,34 @@ class McpJsonSchemaCodegen {
 
         method.addContent("builder.append(\"\\\"")
                 .addContent(element.elementName())
-                .addContent("\\\": \" + ")
-                .addContent(SERVICES)
-                .addContent(".get(")
-                .addContent(mapElementName(element))
-                .addContentLine(".class).jsonSchema());");
+                .addContent("\\\": \" + ");
+        addSchemaLookup(method, typeName, tool);
+        method.addContentLine(");");
+    }
+
+    void addSchemaLookup(Method.Builder method, TypeName typeName, TypedElementInfo tool) {
+        requiredSchemas.putIfAbsent(typeName, tool);
+        method.addContent(SERVICES)
+                .addContent(".getNamed(")
+                .addContent(JSON_SCHEMA_PROVIDER)
+                .addContent(".class, ")
+                .addContentLiteral(typeName.fqName())
+                .addContent(").jsonSchema()");
+    }
+
+    void validateSchemas(RoundContext context) {
+        // JSON Schema codegen may have generated the provider in a later round.
+        requiredSchemas.forEach((type, tool) -> {
+            TypeName provider = TypeName.builder()
+                    .packageName(type.packageName())
+                    .className(type.className() + "__JsonSchema")
+                    .build();
+            if (context.typeInfo(provider).isEmpty()) {
+                throw new CodegenException("No generated JSON schema provider for " + type.fqName()
+                                                   + ". Add @JsonSchema.Schema and enable Helidon JSON Schema codegen.",
+                                           tool.originatingElementValue());
+            }
+        });
     }
 
     private static void addDescription(Method.Builder method, String description) {
@@ -132,10 +158,6 @@ class McpJsonSchemaCodegen {
                 || isBoolean(typeName)
                 || isIntegerNumber(typeName)
                 || isRealNumber(typeName);
-    }
-
-    static String mapElementName(TypedElementInfo element) {
-        return element.typeName().className().replace('.', '_') + "__JsonSchema";
     }
 
     static String mapTypeName(TypeName typeName) {

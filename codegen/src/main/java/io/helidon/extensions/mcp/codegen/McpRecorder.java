@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Oracle and/or its affiliates.
+ * Copyright (c) 2025, 2026 Oracle and/or its affiliates.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,9 +16,13 @@
 package io.helidon.extensions.mcp.codegen;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
+import io.helidon.codegen.CodegenException;
 import io.helidon.common.types.TypeName;
+import io.helidon.common.types.TypedElementInfo;
 
 /**
  * MCP recorder tracks the generated classes in order to register them to the server.
@@ -30,6 +34,8 @@ class McpRecorder {
     private final List<TypeName> completions;
     private final List<TypeName> subscribers;
     private final List<TypeName> unsubscribers;
+    private final Map<String, TypeName> toolOwners = new HashMap<>();
+    private final Map<String, TypeName> resourceOwners = new HashMap<>();
 
     McpRecorder() {
         tools = new ArrayList<>();
@@ -40,7 +46,8 @@ class McpRecorder {
         unsubscribers = new ArrayList<>();
     }
 
-    void tool(TypeName type) {
+    void tool(String name, TypeName type, TypeName owner, TypedElementInfo method) {
+        checkOwner(toolOwners, name, owner, method, "tool name");
         tools.add(type);
     }
 
@@ -48,7 +55,8 @@ class McpRecorder {
         prompts.add(type);
     }
 
-    void resource(TypeName type) {
+    void resource(String uri, TypeName type, TypeName owner, TypedElementInfo method) {
+        checkOwner(resourceOwners, uri, owner, method, "resource URI");
         resources.add(type);
     }
 
@@ -95,5 +103,19 @@ class McpRecorder {
         completions.clear();
         subscribers.clear();
         unsubscribers.clear();
+        toolOwners.clear();
+        resourceOwners.clear();
+    }
+
+    private static void checkOwner(Map<String, TypeName> owners,
+                                   String key,
+                                   TypeName owner,
+                                   TypedElementInfo method,
+                                   String kind) {
+        TypeName previous = owners.putIfAbsent(key, owner);
+        if (previous != null && !previous.equals(owner)) {
+            throw new CodegenException("Duplicate MCP " + kind + ": " + key + " in " + previous.fqName()
+                                               + " and " + owner.fqName(), method.originatingElementValue());
+        }
     }
 }
