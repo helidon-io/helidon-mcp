@@ -41,6 +41,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -122,7 +124,8 @@ class McpSchemaProviderTest {
     })
     void preservesDeclaredSchemaForEnumScalarsAndItems(String declaredSchema) {
         JsonArray tools = toolsForDeploymentSchema(declaredSchema);
-        JsonObject item = properties(tools, "deploymentList")
+        JsonObject collectionSchema = inputSchema(tools, "deploymentList");
+        JsonObject item = collectionSchema.objectValue("properties").orElseThrow()
                 .objectValue("deployments").orElseThrow().objectValue("items").orElseThrow();
         JsonObject mixedSchema = inputSchema(tools, "deploymentPlan");
         JsonObject mixed = mixedSchema.objectValue("properties").orElseThrow();
@@ -130,15 +133,48 @@ class McpSchemaProviderTest {
         JsonObject alternatives = mixed.objectValue("alternatives").orElseThrow().objectValue("items").orElseThrow();
 
         JsonObject expected = JsonParser.create(declaredSchema).readJsonObject();
-        boolean identified = expected.containsKey("$id");
-        JsonObject expectedReference = identified ? JsonObject.builder().set("$ref", "#/$defs/enum0").build() : expected;
-        assertAll(() -> assertThat(item, is(expected)),
-                  () -> assertThat(alternatives, is(expectedReference)),
-                  () -> assertThat(scalar, is(expectedReference)),
-                  () -> assertThat(mixedSchema.containsKey("$defs"), is(identified)));
-        if (identified) {
-            assertThat(mixedSchema.objectValue("$defs").orElseThrow().objectValue("enum0").orElseThrow(), is(expected));
+        JsonObject reference = JsonObject.builder().set("$ref", "#/$defs/enum0").build();
+        JsonObject mixedDefinition = mixedSchema.objectValue("$defs").orElseThrow().objectValue("enum0").orElseThrow();
+        assertAll(() -> assertThat(alternatives, is(reference)),
+                  () -> assertThat(scalar, is(reference)));
+        if (expected.containsKey("$id")) {
+            assertThat(item, is(expected));
+            assertThat(mixedDefinition, is(expected));
+        } else {
+            JsonObject collectionDefinition = collectionSchema.objectValue("$defs").orElseThrow()
+                    .objectValue("enum0").orElseThrow();
+            assertAll(() -> assertThat(item, is(reference)),
+                      () -> assertThat(JsonObject.builder().from(collectionDefinition).unset("$id").build(), is(expected)),
+                      () -> assertThat(JsonObject.builder().from(mixedDefinition).unset("$id").build(), is(expected)));
         }
+    }
+
+    @Test
+    void preservesLocalReferencesInAnonymousEnumItemSchemas() {
+        JsonArray tools = toolsForDeploymentSchema("""
+                {"$ref":"#/$defs/Name","$defs":{"Name":{"type":"object","const":{"environment":"PRODUCTION"}}},
+                 "allOf":[{"maxProperties":1}]}
+                """);
+        JsonObject schema = inputSchema(tools, "deploymentList");
+        JsonObject items = schema.objectValue("properties").orElseThrow().objectValue("deployments").orElseThrow()
+                .objectValue("items").orElseThrow();
+        assertThat(items.stringValue("$ref").orElseThrow(), is("#/$defs/enum0"));
+
+        JsonObject definition = schema.objectValue("$defs").orElseThrow().objectValue("enum0").orElseThrow();
+        JsonObject namedSchema = definition.objectValue("$defs").orElseThrow().objectValue("Name").orElseThrow();
+        JsonObject mixedDefinition = inputSchema(tools, "deploymentPlan").objectValue("$defs").orElseThrow()
+                .objectValue("enum0").orElseThrow();
+        JsonArray clauses = definition.arrayValue("allOf").orElseThrow();
+        JsonArray expectedClauses = JsonParser.create("[{\"maxProperties\":1},{\"$ref\":\"#/$defs/Name\"}]").readJsonArray();
+        String id = definition.stringValue("$id").orElseThrow();
+
+        assertAll(() -> assertThat(id, startsWith("?helidon-mcp-enum=")),
+                  () -> assertThat(mixedDefinition.stringValue("$id").orElseThrow(), not(is(id))),
+                  () -> assertThat(definition.containsKey("$ref"), is(false)),
+                  () -> assertThat(clauses, is(expectedClauses)),
+                  () -> assertThat(namedSchema.stringValue("type").orElseThrow(), is("object")),
+                  () -> assertThat(namedSchema.objectValue("const").orElseThrow().stringValue("environment").orElseThrow(),
+                                   is("PRODUCTION")));
     }
 
     @ParameterizedTest

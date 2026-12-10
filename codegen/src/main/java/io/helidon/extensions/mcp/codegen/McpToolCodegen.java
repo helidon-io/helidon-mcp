@@ -72,6 +72,7 @@ class McpToolCodegen {
     void generate(ClassModel.Builder classModel, TypeInfo type) {
         getElementsWithAnnotation(type, MCP_TOOL).forEach(element -> {
             TypeName innerToolName = createClassName(element, "__Tool");
+            String toolClassName = type.typeName().fqName() + "." + innerToolName.className();
             Annotation toolAnnotation = element.annotation(MCP_TOOL);
             String description = toolAnnotation.value().orElse("No description available.");
 
@@ -82,7 +83,7 @@ class McpToolCodegen {
                     .accessModifier(AccessModifier.PRIVATE)
                     .addMethod(method -> addToolNameMethod(method, element))
                     .addMethod(method -> addToolDescriptionMethod(method, description))
-                    .update(tool -> addToolSchemaMethod(tool, element))
+                    .update(tool -> addToolSchemaMethod(tool, element, toolClassName))
                     .addMethod(method -> addToolMethod(method, element))
                     .update(component -> addIcons(component, element))
                     .addMethod(method -> addToolAnnotationsMethod(method, toolAnnotation))
@@ -203,7 +204,7 @@ class McpToolCodegen {
                 .addContentLine(");");
     }
 
-    private void addToolSchemaMethod(InnerClass.Builder tool, TypedElementInfo element) {
+    private void addToolSchemaMethod(InnerClass.Builder tool, TypedElementInfo element, String toolClassName) {
         Method.Builder method = Method.builder().name("schema")
                 .returnType(TypeNames.STRING)
                 .addAnnotation(Annotations.OVERRIDE);
@@ -238,7 +239,7 @@ class McpToolCodegen {
                     .name("createInputSchema")
                     .accessModifier(AccessModifier.PRIVATE)
                     .returnType(TypeNames.STRING);
-            new McpJsonSchemaCodegen(context, tool).addSchemaMethodBody(createSchema, fields, required);
+            new McpJsonSchemaCodegen(context, tool, toolClassName).addSchemaMethodBody(createSchema, fields, required);
             tool.addField(field -> field.name("inputSchema").type(TypeNames.STRING)
                             .accessModifier(AccessModifier.PRIVATE).isFinal(true))
                     .addConstructor(ctor -> ctor.accessModifier(AccessModifier.PRIVATE)

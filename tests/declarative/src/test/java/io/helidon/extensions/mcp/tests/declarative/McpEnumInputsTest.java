@@ -33,6 +33,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertAll;
 
 @ServerTest
@@ -109,16 +110,18 @@ class McpEnumInputsTest {
     @Test
     void generatesSchemaForEnumsWithoutConstants() {
         JsonObject expected = JsonParser.create("""
-                {"type":"object","properties":{
-                  "option":{"type":"string","not":{}},
+                {"option":{"type":"string","not":{}},
                   "options":{"type":"array","items":{"type":"string","not":{}}},
-                  "reserved":{"type":"array","items":{"type":"object","title":"Reserved option"}}
-                }}
+                  "reserved":{"type":"array","items":{"$ref":"#/$defs/enum0"}}}
                 """).readJsonObject();
 
         JsonObject schema = schema("emptyOptions");
+        JsonObject reserved = schema.objectValue("$defs").orElseThrow().objectValue("enum0").orElseThrow();
 
-        assertThat(schema, is(expected));
+        assertAll(() -> assertThat(schema.objectValue("properties").orElseThrow(), is(expected)),
+                  () -> assertThat(reserved.stringValue("$id").orElseThrow(), startsWith("?helidon-mcp-enum=")),
+                  () -> assertThat(reserved.stringValue("type").orElseThrow(), is("object")),
+                  () -> assertThat(reserved.stringValue("title").orElseThrow(), is("Reserved option")));
     }
 
     @Test
