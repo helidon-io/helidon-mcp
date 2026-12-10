@@ -83,7 +83,7 @@ class McpEnumInputsServer {
 
     @Mcp.Tool("Select deployment environments")
     String deploymentList(List<Deployment> deployments) {
-        return deployments.stream().map(Deployment::name).collect(Collectors.joining(","));
+        return deployments.stream().map(this::deployment).collect(Collectors.joining(","));
     }
 
     @Mcp.Tool("Select a primary deployment and alternatives")
@@ -101,7 +101,7 @@ class McpEnumInputsServer {
         return Arrays.stream(deployments).map(Deployment::name).collect(Collectors.joining(","));
     }
 
-    @Mcp.Tool("Select deployment environments by name")
+    @Mcp.Tool("Select deployment environments")
     String deploymentVarargs(Deployment... deployments) {
         return deploymentArray(deployments);
     }

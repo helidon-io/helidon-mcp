@@ -23,6 +23,8 @@ import dev.langchain4j.mcp.client.McpClient;
 import dev.langchain4j.mcp.client.transport.McpTransport;
 import dev.langchain4j.model.chat.request.json.JsonArraySchema;
 import dev.langchain4j.model.chat.request.json.JsonEnumSchema;
+import dev.langchain4j.model.chat.request.json.JsonObjectSchema;
+import dev.langchain4j.model.chat.request.json.JsonReferenceSchema;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,7 +34,9 @@ import static io.helidon.jsonrpc.core.JsonRpcError.INTERNAL_ERROR;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.endsWith;
+import static org.hamcrest.Matchers.hasEntry;
 import static org.hamcrest.Matchers.hasItems;
+import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -130,11 +134,21 @@ abstract class AbstractLangchain4jEnumInputsTest {
     }
 
     @Test
-    void bindsMixedEnumRepresentations() {
+    void discoversEnumItemReferenceWithItsDefinition() {
+        var parameters = tool("deploymentPlan").parameters();
+        var alternatives = (JsonArraySchema) parameters.properties().get("alternatives");
+        var item = (JsonReferenceSchema) alternatives.items();
+
+        assertThat(parameters.definitions(), hasEntry(is(item.reference()), instanceOf(JsonObjectSchema.class)));
+    }
+
+    @Test
+    void bindsDeclaredEnumScalarsAndItems() {
         ToolExecutionRequest request = ToolExecutionRequest.builder()
                 .name("deploymentPlan")
                 .arguments("""
-                        {"primary":{"environment":"PRODUCTION"},"alternatives":["DEVELOPMENT","PRODUCTION"]}
+                        {"primary":{"environment":"PRODUCTION"},
+                         "alternatives":[{"environment":"DEVELOPMENT"},{"environment":"PRODUCTION"}]}
                         """)
                 .build();
 
@@ -149,7 +163,8 @@ abstract class AbstractLangchain4jEnumInputsTest {
         ToolExecutionRequest request = ToolExecutionRequest.builder()
                 .name("deploymentVarargs")
                 .arguments("""
-                        {"deployments":["PRODUCTION","DEVELOPMENT","PRODUCTION"]}
+                        {"deployments":[{"environment":"PRODUCTION"},{"environment":"DEVELOPMENT"},
+                                        {"environment":"PRODUCTION"}]}
                         """)
                 .build();
 
