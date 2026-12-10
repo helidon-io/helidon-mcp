@@ -157,16 +157,16 @@ The same repeatable `@Mcp.Icon` annotations configure icons for both resources a
 `Tools` enable models to interact with external systems, such as querying databases, calling APIs, or performing computations.
 Define a tool by annotating a method with `@Mcp.Tool`. Method names become tool names unless overridden with `@Mcp.Name`.
 Helidon generates [JSON Schema](https://json-schema.org/specification) descriptions for primitive types and Java enums.
-For an unannotated scalar enum, clients send a Java constant name such as `"SE"`, even when its `toString()` returns
-`"Helidon SE"`. For a scalar enum with `@JsonSchema.Schema`, clients send the value described by the declared schema,
-and Helidon JSON binding deserializes it. If the enum’s schema describes a JSON object, register a `JsonDeserializer`
-for the enum that reads that object. For `Collection<Flavor>`, `List<Flavor>`, or `Flavor[]`, clients send
-an array of constant names such as `["SE", "MP"]`. An explicit `@JsonSchema.Schema` on the enum also applies to the items.
-When a tool accepts the same enum as both a scalar and a collection, the scalar keeps the provider schema. Collection
-items advertise Java constant names, even if the scalar uses aliases. Items inherit descriptive annotations and
-direct string constraints such as `minLength` or `pattern`. References and composed rules stay on the scalar.
-When the enum appears only in collections, the item schema retains the provider's references and constraints.
-If several parameters share an identified enum schema, the tool embeds it once.
+For an unannotated enum, clients send a Java constant name such as `"SE"`, even when its `toString()` returns
+`"Helidon SE"`. A collection, list, array, or varargs parameter of that enum takes an array of constant names such as
+`["SE", "MP"]`.
+
+For an enum with `@JsonSchema.Schema`, clients send values in the representation described by the provider schema.
+Helidon JSON binding uses the enum deserializer for scalar arguments and for each array item. For example, an enum
+whose schema describes an object needs a registered `JsonDeserializer` that reads that object. Once registered, the
+deserializer can read `{"environment":"PRODUCTION"}` as either a scalar argument or an array item.
+The provider schema applies to both scalar arguments and array items. If several parameters share an identified enum
+schema, the tool embeds it once in the input schema's `$defs` and uses local references to it.
 
 When a tool input uses a declared schema, Helidon resolves its `JsonSchemaProvider` as it registers the tool at server
 startup and builds the input schema once for that tool instance. You can use a generated provider or register your own

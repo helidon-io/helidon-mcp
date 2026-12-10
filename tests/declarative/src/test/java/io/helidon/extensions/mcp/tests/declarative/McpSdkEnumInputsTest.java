@@ -59,7 +59,7 @@ class McpSdkEnumInputsTest {
     }
 
     @Test
-    void discoversMixedEnumItemAndScalarSchemas() {
+    void discoversSharedEnumItemAndScalarSchema() {
         var tool = client.listTools().tools().stream()
                 .filter(candidate -> candidate.name().equals("deploymentPlan"))
                 .findFirst()
@@ -69,18 +69,21 @@ class McpSdkEnumInputsTest {
         var primary = (Map<?, ?>) properties.get("primary");
         var alternatives = (Map<?, ?>) properties.get("alternatives");
         var items = (Map<?, ?>) alternatives.get("items");
-        assertAll(() -> assertThat(primary.get("type"), is("object")),
-                  () -> assertThat(primary.get("$id"), is("https://example.com/deployment")),
+        var definitions = (Map<?, ?>) tool.inputSchema().get("$defs");
+        var definition = (Map<?, ?>) definitions.get("enum0");
+        var reference = Map.of("$ref", "#/$defs/enum0");
+        assertAll(() -> assertThat(primary, is(reference)),
                   () -> assertThat(alternatives.get("type"), is("array")),
-                  () -> assertThat(items.get("type"), is("string")),
-                  () -> assertThat(items.get("enum"), is(List.of("DEVELOPMENT", "PRODUCTION"))),
-                  () -> assertThat(items.containsKey("$id"), is(false)));
+                  () -> assertThat(items, is(reference)),
+                  () -> assertThat(definition.get("type"), is("object")),
+                  () -> assertThat(definition.get("$id"), is("https://example.com/deployment")));
     }
 
     @Test
-    void bindsMixedEnumRepresentations() {
+    void bindsDeclaredEnumScalarsAndItems() {
         Map<String, Object> arguments = Map.of("primary", Map.of("environment", "PRODUCTION"),
-                                                "alternatives", List.of("DEVELOPMENT", "PRODUCTION"));
+                                                "alternatives", List.of(Map.of("environment", "DEVELOPMENT"),
+                                                                        Map.of("environment", "PRODUCTION")));
 
         var result = call("deploymentPlan", arguments);
 
@@ -90,7 +93,9 @@ class McpSdkEnumInputsTest {
 
     @Test
     void bindsEnumVarargsInInputOrder() {
-        Map<String, Object> arguments = Map.of("deployments", List.of("PRODUCTION", "DEVELOPMENT", "PRODUCTION"));
+        Map<String, Object> arguments = Map.of("deployments", List.of(Map.of("environment", "PRODUCTION"),
+                                                                     Map.of("environment", "DEVELOPMENT"),
+                                                                     Map.of("environment", "PRODUCTION")));
 
         var result = call("deploymentVarargs", arguments);
 

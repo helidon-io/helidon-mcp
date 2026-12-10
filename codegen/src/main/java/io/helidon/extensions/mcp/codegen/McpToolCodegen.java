@@ -99,17 +99,22 @@ class McpToolCodegen {
             type = TypeName.builder(type).vararg(false).array(true).build();
         }
         boolean collection = isCollection(type);
+        boolean sequence = type.array() || collection;
         boolean declared = enumType.hasAnnotation(JSON_SCHEMA);
-        builder.addContent(type).addContent(" ").addContent(argumentName).addContent(" = request.arguments().get(")
-                .addContentLiteral(param.elementName()).addContent(")");
-        if (type.array() || collection) {
-            builder.addContent(".asEnumList(");
-        } else if (declared) {
-            builder.addContent(".as(");
+        if (declared && sequence) {
+            addDeclaredEnumItems(builder, type, param.elementName(), argumentName, enumType.typeName());
         } else {
-            builder.addContent(".asEnum(");
+            builder.addContent(type).addContent(" ").addContent(argumentName).addContent(" = request.arguments().get(")
+                    .addContentLiteral(param.elementName()).addContent(")");
+            if (sequence) {
+                builder.addContent(".asEnumList(");
+            } else if (declared) {
+                builder.addContent(".as(");
+            } else {
+                builder.addContent(".asEnum(");
+            }
+            builder.addContent(enumType.typeName()).addContent(".class)");
         }
-        builder.addContent(enumType.typeName()).addContent(".class)");
         if (type.array()) {
             builder.addContent(".map(items -> items.toArray(").addContent(type).addContent("::new))");
         }
@@ -118,6 +123,26 @@ class McpToolCodegen {
         } else {
             builder.addContentLine(".orElse(null);");
         }
+    }
+
+    private static void addDeclaredEnumItems(Method.Builder builder,
+                                             TypeName type,
+                                             String key,
+                                             String argumentName,
+                                             TypeName enumType) {
+        String inputName = "enumInput_" + key;
+        builder.addContent("var ").addContent(inputName).addContent(" = request.arguments().get(")
+                .addContentLiteral(key).addContentLine(");")
+                .addContent("if (").addContent(inputName).addContentLine(".isEmpty()")
+                .addContent("        && request.arguments().asMap().asOptional().filter(args -> args.containsKey(")
+                .addContentLiteral(key).addContentLine(")).isPresent()) {")
+                .addContent("throw new IllegalArgumentException(")
+                .addContentLiteral("Expected an array of " + enumType.className() + " values")
+                .addContentLine(");")
+                .addContentLine("}")
+                .addContent(type).addContent(" ").addContent(argumentName).addContent(" = ").addContent(inputName)
+                .addContent(".asList().asOptional().map(items -> items.stream().map(item -> item.as(")
+                .addContent(enumType).addContent(".class).orElse(null)).toList())");
     }
 
     private static String numberAccessor(TypeName typeName) {

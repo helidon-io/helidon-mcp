@@ -15,7 +15,6 @@
  */
 package io.helidon.extensions.mcp.tests.declarative;
 
-import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import io.helidon.common.Weighted;
@@ -116,43 +115,45 @@ class McpSchemaProviderTest {
             """
                     {"type":"string","enum":["dev","prod"],"minLength":2,"title":"Environment",
                      "allOf":[{"pattern":"^(dev|prod)$"}]}
+                    """,
+            """
+                    {"type":"object","const":{"environment":"PRODUCTION"}}
                     """
     })
-    void distinguishesMixedEnumItemsFromCollectionOnlyProviderSchemas(String declaredSchema) {
+    void preservesDeclaredSchemaForEnumScalarsAndItems(String declaredSchema) {
         JsonArray tools = toolsForDeploymentSchema(declaredSchema);
         JsonObject item = properties(tools, "deploymentList")
                 .objectValue("deployments").orElseThrow().objectValue("items").orElseThrow();
-        JsonObject mixed = properties(tools, "deploymentPlan");
+        JsonObject mixedSchema = inputSchema(tools, "deploymentPlan");
+        JsonObject mixed = mixedSchema.objectValue("properties").orElseThrow();
         JsonObject scalar = mixed.objectValue("primary").orElseThrow();
         JsonObject alternatives = mixed.objectValue("alternatives").orElseThrow().objectValue("items").orElseThrow();
 
-        JsonObject expectedItem = JsonParser.create("""
-                {"type":"string","enum":["DEVELOPMENT","PRODUCTION"],"minLength":2,"title":"Environment"}
-                """).readJsonObject();
-        JsonObject expectedScalar = JsonParser.create(declaredSchema).readJsonObject();
-        JsonObject expectedCollectionOnly = JsonObject.builder().from(expectedScalar)
-                .set("enum", expectedItem.arrayValue("enum").orElseThrow())
-                .build();
-        assertAll(() -> assertThat(item, is(expectedCollectionOnly)),
-                  () -> assertThat(alternatives, is(expectedItem)),
-                  () -> assertThat(scalar, is(expectedScalar)));
+        JsonObject expected = JsonParser.create(declaredSchema).readJsonObject();
+        boolean identified = expected.containsKey("$id");
+        JsonObject expectedReference = identified ? JsonObject.builder().set("$ref", "#/$defs/enum0").build() : expected;
+        assertAll(() -> assertThat(item, is(expected)),
+                  () -> assertThat(alternatives, is(expectedReference)),
+                  () -> assertThat(scalar, is(expectedReference)),
+                  () -> assertThat(mixedSchema.containsKey("$defs"), is(identified)));
+        if (identified) {
+            assertThat(mixedSchema.objectValue("$defs").orElseThrow().objectValue("enum0").orElseThrow(), is(expected));
+        }
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void handlesBooleanEnumItemSchemas(boolean allowed) {
-        JsonArray tools = toolsForDeploymentSchema(Boolean.toString(allowed));
+        String declaredSchema = Boolean.toString(allowed);
+        JsonArray tools = toolsForDeploymentSchema(declaredSchema);
         JsonObject first = properties(tools, "deploymentList").objectValue("deployments").orElseThrow();
         JsonObject repeated = properties(tools, "deploymentGroups").objectValue("fallback").orElseThrow();
-        JsonObject.Builder expected = JsonObject.builder().set("type", "string")
-                .setStrings("enum", List.of("DEVELOPMENT", "PRODUCTION"));
-        if (!allowed) {
-            expected.set("not", JsonObject.empty());
-        }
+        JsonObject mixed = properties(tools, "deploymentPlan").objectValue("alternatives").orElseThrow();
 
-        JsonObject expectedItem = expected.build();
+        JsonValue expectedItem = JsonParser.create(declaredSchema).readJsonValue();
         assertAll(() -> assertThat(first.value("items").orElseThrow(), is(expectedItem)),
-                  () -> assertThat(repeated.value("items").orElseThrow(), is(expectedItem)));
+                  () -> assertThat(repeated.value("items").orElseThrow(), is(expectedItem)),
+                  () -> assertThat(mixed.value("items").orElseThrow(), is(expectedItem)));
     }
 
     @ParameterizedTest
@@ -191,6 +192,22 @@ class McpSchemaProviderTest {
                       () -> assertThat(resultText(supplied), is("unspecified")),
                       () -> assertThat(omitted.booleanValue("isError").orElse(false), is(false)),
                       () -> assertThat(resultText(omitted), is("unspecified")));
+        } finally {
+            server.stop();
+        }
+    }
+
+    @Test
+    void bindsExplicitNullAsDeclaredEnumItem() {
+        var server = deploymentServer("{\"type\":\"null\"}").build().start();
+        try {
+            var client = JsonRpcClient.create(config -> config.baseUri("http://localhost:" + server.port() + "/enum-inputs"));
+            JsonObject arguments = JsonParser.create("{\"deployments\":[null]}").readJsonObject();
+
+            JsonObject result = callTool(client, "deploymentList", arguments);
+
+            assertAll(() -> assertThat(result.booleanValue("isError").orElse(false), is(false)),
+                      () -> assertThat(resultText(result), is("unspecified")));
         } finally {
             server.stop();
         }
@@ -241,10 +258,14 @@ class McpSchemaProviderTest {
     }
 
     private static JsonObject properties(JsonArray tools, String toolName) {
+        return inputSchema(tools, toolName).objectValue("properties").orElseThrow();
+    }
+
+    private static JsonObject inputSchema(JsonArray tools, String toolName) {
         return tools.values().stream().map(JsonValue::asObject)
                 .filter(tool -> tool.stringValue("name").orElseThrow().equals(toolName))
                 .findFirst().orElseThrow()
-                .objectValue("inputSchema").orElseThrow().objectValue("properties").orElseThrow();
+                .objectValue("inputSchema").orElseThrow();
     }
 
     private static WebServerConfig.Builder serverBuilder() {

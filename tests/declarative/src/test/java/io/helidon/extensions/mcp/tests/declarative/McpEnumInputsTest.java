@@ -112,7 +112,7 @@ class McpEnumInputsTest {
                 {"type":"object","properties":{
                   "option":{"type":"string","not":{}},
                   "options":{"type":"array","items":{"type":"string","not":{}}},
-                  "reserved":{"type":"array","items":{"title":"Reserved option","type":"string","not":{}}}
+                  "reserved":{"type":"array","items":{"type":"object","title":"Reserved option"}}
                 }}
                 """).readJsonObject();
 
@@ -158,16 +158,16 @@ class McpEnumInputsTest {
     }
 
     @Test
-    void distinguishesScalarAndCollectionEnumSchemas() {
+    void sharesIdentifiedSchemaAcrossScalarAndCollectionEnumInputs() {
         JsonObject expected = JsonParser.create("""
                 {"type":"object","properties":{
-                  "primary":{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://example.com/deployment",
-                             "type":"object","title":"Deployment environment",
-                             "description":"Deployment target","maxProperties":1},
-                  "alternatives":{"type":"array","items":{"type":"string","title":"Deployment environment",
-                                                         "description":"Deployment target",
-                                                         "enum":["DEVELOPMENT","PRODUCTION"]}},
-                  "fallback":{"$ref":"https://example.com/deployment"}
+                  "primary":{"$ref":"#/$defs/enum0"},
+                  "alternatives":{"type":"array","items":{"$ref":"#/$defs/enum0"}},
+                  "fallback":{"$ref":"#/$defs/enum0"}
+                },"$defs":{
+                  "enum0":{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://example.com/deployment",
+                           "type":"object","title":"Deployment environment",
+                           "description":"Deployment target","maxProperties":1}
                 }}
                 """).readJsonObject();
 
@@ -178,19 +178,25 @@ class McpEnumInputsTest {
 
     @Test
     void sharesIdentifiedSchemaAcrossEnumCollections() {
-        JsonObject properties = schema("deploymentGroups").objectValue("properties").orElseThrow();
+        JsonObject schema = schema("deploymentGroups");
+        JsonObject properties = schema.objectValue("properties").orElseThrow();
         JsonObject first = properties.objectValue("primary").orElseThrow().objectValue("items").orElseThrow();
         JsonObject second = properties.objectValue("fallback").orElseThrow().objectValue("items").orElseThrow();
 
-        assertAll(() -> assertThat(first.stringValue("$id").orElseThrow(), is("https://example.com/deployment")),
-                  () -> assertThat(second.containsKey("$id"), is(false)),
-                  () -> assertThat(second.stringValue("$ref").orElseThrow(), is(first.stringValue("$id").orElseThrow())));
+        JsonObject definitions = schema.objectValue("$defs").orElseThrow();
+        JsonObject definition = definitions.objectValue("enum0").orElseThrow();
+        JsonObject reference = JsonObject.builder().set("$ref", "#/$defs/enum0").build();
+
+        assertAll(() -> assertThat(first, is(reference)),
+                  () -> assertThat(second, is(reference)),
+                  () -> assertThat(definitions.size(), is(1)),
+                  () -> assertThat(definition.stringValue("$id").orElseThrow(), is("https://example.com/deployment")));
     }
 
     @Test
     void bindsScalarAndCollectionEnumInputs() {
         JsonObject input = JsonParser.create("""
-                {"primary":{"environment":"DEVELOPMENT"},"alternatives":["PRODUCTION"]}
+                {"primary":{"environment":"DEVELOPMENT"},"alternatives":[{"environment":"PRODUCTION"}]}
                 """).readJsonObject();
 
         JsonObject result = call("deploymentPlan", input);
@@ -241,21 +247,36 @@ class McpEnumInputsTest {
                   () -> assertThat(items.stringValue("$schema").orElseThrow(),
                                    is("https://json-schema.org/draft/2020-12/schema")),
                   () -> assertThat(items.stringValue("$id").orElseThrow(), is("https://example.com/deployment")),
-                  () -> assertThat(items.stringValue("type").orElseThrow(), is("string")),
-                  () -> assertThat(items.arrayValue("enum").orElseThrow(),
-                                   is(JsonArray.createStrings(List.of("DEVELOPMENT", "PRODUCTION")))));
+                  () -> assertThat(items.stringValue("type").orElseThrow(), is("object")),
+                  () -> assertThat(items.intValue("maxProperties").orElseThrow(), is(1)),
+                  () -> assertThat(items.containsKey("enum"), is(false)));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"deploymentList", "deploymentArray", "deploymentVarargs"})
-    void bindsDeploymentNames(String tool) {
+    void bindsDeploymentObjects(String tool) {
         JsonObject input = JsonParser.create("""
-                {"deployments":["PRODUCTION","DEVELOPMENT"]}
+                {"deployments":[{"environment":"PRODUCTION"},{"environment":"DEVELOPMENT"}]}
                 """).readJsonObject();
 
         JsonObject result = call(tool, input);
 
         assertThat(text(result), is("PRODUCTION,DEVELOPMENT"));
+    }
+
+    @Test
+    void rejectsConstantNameForObjectValuedEnumItem() {
+        JsonObject input = JsonObject.builder().set("deployments", JsonArray.createStrings(List.of("PRODUCTION"))).build();
+
+        assertThat(callError("deploymentList", input).code(), is(JsonRpcError.INTERNAL_ERROR));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"deploymentList", "deploymentArray", "deploymentVarargs"})
+    void rejectsNullDeclaredEnumSequence(String tool) {
+        JsonObject input = JsonParser.create("{\"deployments\":null}").readJsonObject();
+
+        assertCallError(tool, input, "Expected an array of Deployment values");
     }
 
     @ParameterizedTest
