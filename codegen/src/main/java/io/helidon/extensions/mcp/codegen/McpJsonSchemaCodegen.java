@@ -174,6 +174,23 @@ class McpJsonSchemaCodegen {
         }
     }
 
+    private static void appendProviderSchema(Method.Builder method, String schema, boolean arrayItem) {
+        if (arrayItem) {
+            method.addContent("builder.append(").addContent(schema).addContentLine(");");
+            return;
+        }
+
+        // MCP requires each inputSchema.properties entry to be an object.
+        method.addContent("if (").addContent(schema).addContent(" instanceof ").addContent(JsonBoolean.class)
+                .addContentLine(" booleanSchema) {")
+                .addContent("builder.append(booleanSchema.value() ? ").addContentLiteral("{}")
+                .addContent(" : ").addContentLiteral("{\"not\":{}}")
+                .addContentLine(");")
+                .addContent("}").addContentLine(" else {")
+                .addContent("builder.append(").addContent(schema).addContentLine(");")
+                .addContentLine("}");
+    }
+
     private void addEnumSchemas(Method.Builder method, List<TypedElementInfo> fields) {
         Set<TypeName> seen = new HashSet<>();
         Set<TypeName> repeated = new HashSet<>();
@@ -257,19 +274,19 @@ class McpJsonSchemaCodegen {
             method.addContent("builder.append(")
                     .addContentLiteral("{" + description + "\"type\": \"array\", \"items\": ")
                     .addContentLine(");");
-            addValueSchema(method, valueType(typeName), JsonObject.builder());
+            addValueSchema(method, valueType(typeName), JsonObject.builder(), true);
             method.addContentLine("builder.append(\"}\");");
         } else {
             JsonObject.Builder property = JsonObject.builder();
             getDescription(element).ifPresent(description -> property.set("description", description));
-            addValueSchema(method, typeName, property);
+            addValueSchema(method, typeName, property, false);
         }
     }
 
-    private void addValueSchema(Method.Builder method, TypeName typeName, JsonObject.Builder property) {
+    private void addValueSchema(Method.Builder method, TypeName typeName, JsonObject.Builder property, boolean arrayItem) {
         String enumSchema = enumSchemas.get(typeName);
         if (enumSchema != null) {
-            method.addContent("builder.append(").addContent(enumSchema).addContentLine(");");
+            appendProviderSchema(method, enumSchema, arrayItem);
             return;
         }
         if (isPrimitiveJsonSchemaType(typeName)) {
@@ -282,8 +299,8 @@ class McpJsonSchemaCodegen {
         if (enumType.isEmpty() || enumType.get().hasAnnotation(JSON_SCHEMA)) {
             method.addContentLine("{");
             addProviderSchema(method, typeName, "schema");
-            method.addContentLine("builder.append(schema);")
-                    .addContentLine("}");
+            appendProviderSchema(method, "schema", arrayItem);
+            method.addContentLine("}");
         } else {
             List<String> constants = enumType.get().elementInfo().stream()
                     .filter(item -> item.kind() == ElementKind.ENUM_CONSTANT)

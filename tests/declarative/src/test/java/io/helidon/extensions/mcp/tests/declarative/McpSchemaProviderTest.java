@@ -193,6 +193,20 @@ class McpSchemaProviderTest {
     }
 
     @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void publishesObjectSchemasForBooleanToolProperties(boolean allowed) {
+        JsonArray tools = toolsForDeploymentSchema(Boolean.toString(allowed));
+        JsonObject mixed = properties(tools, "deploymentPlan");
+        JsonObject scalar = properties(tools, "deployment");
+
+        JsonObject empty = JsonObject.empty();
+        JsonValue expectedProperty = allowed ? empty : JsonObject.builder().set("not", empty).build();
+        assertAll(() -> assertThat("standalone scalar", scalar.value("deployment").orElseThrow(), is(expectedProperty)),
+                  () -> assertThat("mixed scalar", mixed.value("primary").orElseThrow(), is(expectedProperty)),
+                  () -> assertThat("repeated mixed scalar", mixed.value("fallback").orElseThrow(), is(expectedProperty)));
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"0", "[]", "null", "\"false\""})
     void rejectsInvalidSchemaRootDuringRegistration(String schema) {
         var failure = assertThrows(IllegalStateException.class, () -> toolsForDeploymentSchema(schema));
