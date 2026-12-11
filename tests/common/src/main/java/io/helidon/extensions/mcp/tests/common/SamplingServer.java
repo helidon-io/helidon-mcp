@@ -90,7 +90,7 @@ public class SamplingServer {
 
         @Override
         public String schema() {
-            return Schema.builder().build().generate();
+            return "";
         }
 
         @Override
@@ -247,7 +247,7 @@ public class SamplingServer {
 
         @Override
         public String schema() {
-            return Schema.builder().build().generate();
+            return "";
         }
 
         @Override
