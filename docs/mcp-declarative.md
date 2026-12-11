@@ -177,6 +177,9 @@ Helidon assigns the anonymous schema a resource ID inside `$defs`, so its local 
 provider schema. If an anonymous provider declares another dialect, registration fails with the dialect and input type
 so the provider can supply a compatible schema.
 
+For a tool parameter with a boolean provider schema, discovery emits the equivalent schema object. `true` becomes
+`{}` and `false` becomes `{"not":{}}`. Boolean schemas for array items are emitted directly.
+
 If an enum argument cannot be converted to the declared Java type, the server returns a JSON-RPC error.
 Tool implementations are responsible for enforcing any additional schema constraints they rely on.
 
