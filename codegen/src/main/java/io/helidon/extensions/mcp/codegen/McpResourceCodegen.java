@@ -189,7 +189,8 @@ class McpResourceCodegen {
                                                parameter.originatingElementValue());
                 }
                 if (!templateVariables.contains(alias.get())) {
-                    throw new CodegenException("Unknown template variable '" + alias.get() + "' in URI " + uri,
+                    throw new CodegenException("@Mcp.TemplateParam value '" + alias.get()
+                                                       + "' must name a simple {name} placeholder in URI " + uri,
                                                parameter.originatingElementValue());
                 }
             }

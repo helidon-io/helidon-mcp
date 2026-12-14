@@ -391,7 +391,9 @@ public final class Mcp {
     }
 
     /**
-     * Binds a {@link String} parameter of a {@link Resource} method to a named variable in its URI template.
+     * Binds a {@link String} parameter of a {@link Resource} method to a simple placeholder in its URI template.
+     * For example, {@code @Mcp.TemplateParam("name")} binds to {@code {name}}. A query expansion such as
+     * {@code {?name}} does not provide a simple placeholder.
      * Annotation processing reports an error on a parameter of any other type.
      * Unannotated string parameters bind by their Java parameter names.
      */
@@ -399,8 +401,8 @@ public final class Mcp {
     @Retention(RUNTIME)
     public @interface TemplateParam {
         /**
-         * Name of a variable declared in the resource URI template, without the surrounding braces.
-         * Annotation processing reports an error if the template does not declare this name.
+         * Name of the simple placeholder in the resource URI template, without the surrounding braces.
+         * Annotation processing reports an error if the URI template has no matching simple placeholder.
          *
          * @return template variable name
          */

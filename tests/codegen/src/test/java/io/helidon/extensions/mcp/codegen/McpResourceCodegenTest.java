@@ -40,17 +40,32 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class McpResourceCodegenTest {
     @Test
     void reportsUnknownTemplateParamOnParameter() {
-        assertInvalidTemplateParam(TypeNames.STRING, "documentID",
-                                   "Unknown template variable 'documentID' in URI docs://{documentId}");
+        assertInvalidTemplateParam("docs://{documentId}", TypeNames.STRING, "documentID",
+                                   "@Mcp.TemplateParam value 'documentID' must name a simple {name} placeholder in URI "
+                                           + "docs://{documentId}");
+    }
+
+    @Test
+    void reportsMissingSimplePlaceholderForQueryExpansion() {
+        assertInvalidTemplateParam("docs://library{?documentId}", TypeNames.STRING, "documentId",
+                                   "@Mcp.TemplateParam value 'documentId' must name a simple {name} placeholder in URI "
+                                           + "docs://library{?documentId}");
+    }
+
+    @Test
+    void rejectsQueryOperatorInAlias() {
+        assertInvalidTemplateParam("docs://library{?documentId}", TypeNames.STRING, "?documentId",
+                                   "@Mcp.TemplateParam value '?documentId' must name a simple {name} placeholder in URI "
+                                           + "docs://library{?documentId}");
     }
 
     @Test
     void rejectsTemplateParamOnInjectedParameters() {
-        assertInvalidTemplateParam(MCP_PARAMETERS, "documentId", "@Mcp.TemplateParam requires a String parameter");
+        assertInvalidTemplateParam("docs://{documentId}", MCP_PARAMETERS, "documentId",
+                                   "@Mcp.TemplateParam requires a String parameter");
     }
 
-    private static void assertInvalidTemplateParam(TypeName type, String alias, String message) {
-        String uri = "docs://{documentId}";
+    private static void assertInvalidTemplateParam(String uri, TypeName type, String alias, String message) {
         var parameterOrigin = new Object();
         var parameter = TypedElementInfo.builder()
                 .kind(ElementKind.PARAMETER)
