@@ -284,6 +284,7 @@ public final class McpServerFeature implements HttpFeature, RuntimeType.Api<McpS
             // Streamable HTTP supports POST responses but cannot resume an SSE stream via GET.
             response.status(Status.METHOD_NOT_ALLOWED_405)
                     .header(HeaderNames.ALLOW, "POST, DELETE")
+                    .header(HeaderNames.CACHE_CONTROL, "no-store")
                     .send();
         } else {
             String sessionId = UUID.randomUUID().toString();

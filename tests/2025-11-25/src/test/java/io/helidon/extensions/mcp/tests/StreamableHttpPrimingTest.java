@@ -98,7 +98,10 @@ class StreamableHttpPrimingTest {
                 .header(HeaderValues.create("Last-Event-ID", eventId))
                 .keepAlive(false)
                 .request()) {
-            assertThat(response.status(), is(Status.METHOD_NOT_ALLOWED_405));
+            assertAll(
+                    () -> assertThat(response.status(), is(Status.METHOD_NOT_ALLOWED_405)),
+                    () -> assertThat(response.headers().first(HeaderNames.CACHE_CONTROL).orElse(""), is("no-store"))
+            );
         }
     }
 
