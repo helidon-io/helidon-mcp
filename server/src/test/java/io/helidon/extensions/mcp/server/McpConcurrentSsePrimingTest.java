@@ -20,6 +20,8 @@ import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.locks.LockSupport;
 
 import io.helidon.http.sse.SseEvent;
@@ -39,7 +41,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-class McpStreamableHttpTransportTest {
+class McpConcurrentSsePrimingTest {
+    private static final Duration STALL_TIMEOUT = Duration.ofMinutes(1);
+
     @Test
     void concurrentSenderCannotOvertakePrimingEvent() throws Exception {
         JsonRpcResponse response = mock(JsonRpcResponse.class);
@@ -54,7 +58,7 @@ class McpStreamableHttpTransportTest {
             transport.send(second);
             return null;
         });
-        Thread sender = Thread.ofPlatform().daemon().unstarted(secondSend);
+        Thread sender = Thread.ofPlatform().name("mcp-second-sender").daemon().unstarted(secondSend);
         var writes = new ConcurrentLinkedQueue<String>();
         SseSink sink = mock(SseSink.class);
         when(response.sink(SseSink.TYPE)).thenReturn(sink);
@@ -70,15 +74,29 @@ class McpStreamableHttpTransportTest {
             return sink;
         }).when(sink).emit(any(SseEvent.class));
 
-        sender.start();
+        var firstSend = new FutureTask<>(() -> {
+            try {
+                transport.send(first);
+            } finally {
+                primerEntered.countDown();
+            }
+        }, null);
+        Thread firstSender = Thread.ofPlatform().name("mcp-first-sender").daemon().unstarted(firstSend);
+        long deadline = System.nanoTime() + STALL_TIMEOUT.toNanos();
         try {
-            transport.send(first);
+            sender.start();
+            firstSender.start();
+            firstSend.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+            secondSend.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException e) {
+            throw new AssertionError("Timed out waiting for SSE sends: " + describe(firstSender) + "; " + describe(sender),
+                                     e);
         } finally {
-            // Let the sender finish even if the first send fails or omits the primer.
             primerEntered.countDown();
-            sender.join();
+            senderReady.countDown();
+            firstSend.cancel(true);
+            secondSend.cancel(true);
         }
-        secondSend.get();
 
         List<String> events = List.copyOf(writes);
         assertAll(
@@ -94,8 +112,12 @@ class McpStreamableHttpTransportTest {
             if (LockSupport.getBlocker(sender) != null || sender.getState() == Thread.State.BLOCKED) {
                 return;
             }
-            // Sample again if the sender is still running. A slow handoff never fails the test.
+            // Sample again while the sender is still running.
             sender.join(Duration.ofMillis(1));
         }
+    }
+
+    private static String describe(Thread sender) {
+        return sender.getName() + " state=" + sender.getState() + " blocker=" + LockSupport.getBlocker(sender);
     }
 }
