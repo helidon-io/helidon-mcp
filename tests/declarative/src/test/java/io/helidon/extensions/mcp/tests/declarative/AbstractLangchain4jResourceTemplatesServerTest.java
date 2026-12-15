@@ -18,12 +18,14 @@ package io.helidon.extensions.mcp.tests.declarative;
 
 import java.util.List;
 
+import dev.langchain4j.mcp.client.DefaultMcpClient;
 import dev.langchain4j.mcp.client.McpClient;
 import dev.langchain4j.mcp.client.McpReadResourceResult;
 import dev.langchain4j.mcp.client.McpResourceContents;
 import dev.langchain4j.mcp.client.McpResourceTemplate;
 import dev.langchain4j.mcp.client.McpTextResourceContents;
-import org.junit.jupiter.api.AfterAll;
+import dev.langchain4j.mcp.client.transport.McpTransport;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static io.helidon.extensions.mcp.tests.declarative.McpResourceTemplatesServer.RESOURCE_DESCRIPTION;
@@ -33,13 +35,15 @@ import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 
 abstract class AbstractLangchain4jResourceTemplatesServerTest {
-    protected static McpClient client;
+    private final McpClient client;
 
-    @AfterAll
-    static void afterAll() throws Exception {
-        if (client != null) {
-            client.close();
-        }
+    AbstractLangchain4jResourceTemplatesServerTest(McpTransport transport) {
+        client = new DefaultMcpClient.Builder().transport(transport).build();
+    }
+
+    @AfterEach
+    void closeClient() throws Exception {
+        client.close();
     }
 
     @Test
