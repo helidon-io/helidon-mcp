@@ -68,7 +68,7 @@ class McpJsonSchemaCodegen {
         // Generated schemas may reference internal service descriptors produced by Helidon.
         method.addAnnotation(Annotation.create(SuppressWarnings.class, Api.SUPPRESS_INTERNAL));
         method.addContentLine("var builder = new StringBuilder();");
-        if (fields.stream().map(TypedElementInfo::typeName).anyMatch(McpJsonSchemaCodegen::hasEntitySchema)) {
+        if (fields.stream().map(TypedElementInfo::typeName).anyMatch(type -> entityType(type).isPresent())) {
             classModel.addMethod(McpJsonSchemaCodegen::embeddedSchemaMethod);
             method.addContent("var entitiesById = new ").addContent(HashMap.class)
                     .addContent("<String, ").addContent(JsonObject.class).addContentLine(">();");
@@ -105,6 +105,13 @@ class McpJsonSchemaCodegen {
     static boolean isCollection(TypeName typeName) {
         return TypeNames.LIST.equals(typeName)
                 || COLLECTION.equals(typeName);
+    }
+
+    static Optional<TypeName> entityType(TypeName type) {
+        while (isCollection(type)) {
+            type = type.typeArguments().getFirst();
+        }
+        return isPrimitiveJsonSchemaType(type) ? Optional.empty() : Optional.of(type.genericTypeName());
     }
 
     private static void addPropertySchema(Method.Builder method, TypedElementInfo element, boolean nullable) {
@@ -181,13 +188,6 @@ class McpJsonSchemaCodegen {
                 .addContentLine("}")
                 .addContent("return ").addContent(JsonObject.class)
                 .addContentLine(".builder().set(\"$ref\", id.get()).build();");
-    }
-
-    private static boolean hasEntitySchema(TypeName type) {
-        while (isCollection(type)) {
-            type = type.typeArguments().getFirst();
-        }
-        return !isPrimitiveJsonSchemaType(type);
     }
 
     private static void addTypeSchemaBody(Method.Builder method, TypeName typeName, boolean optionalInput) {
