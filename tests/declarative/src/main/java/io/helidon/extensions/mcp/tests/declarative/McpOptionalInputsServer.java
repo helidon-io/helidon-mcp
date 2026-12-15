@@ -24,6 +24,9 @@ import io.helidon.extensions.mcp.server.McpToolRequest;
 import io.helidon.extensions.mcp.tests.declarative.model.ExternalNote;
 import io.helidon.json.binding.Json;
 import io.helidon.json.schema.JsonSchema;
+import io.helidon.json.schema.Schema;
+import io.helidon.json.schema.spi.JsonSchemaProvider;
+import io.helidon.service.registry.Service;
 
 @Mcp.Server
 @Mcp.Path("/optional-inputs")
@@ -120,6 +123,36 @@ class McpOptionalInputsServer {
     @Mcp.Tool("Read a title with a quoted description")
     String describedTitle(@Mcp.Description("Use \"auto\" for C:\\notes.\nOtherwise supply a title.") Optional<String> title) {
         return title.orElse("");
+    }
+
+    @Mcp.Tool("Read a note with a named schema provider")
+    String namedNote(Optional<NamedNote> note) {
+        return note.map(NamedNote::title).orElse("missing");
+    }
+
+    @Json.Entity
+    public record NamedNote(String title) {
+    }
+
+    @Service.Singleton
+    @Service.NamedByType(NamedNote.class)
+    static class NoteSchemaProvider implements JsonSchemaProvider {
+        @Override
+        public Class<?> schemaClass() {
+            return NamedNote.class;
+        }
+
+        @Override
+        public String jsonSchema() {
+            return """
+                    {"type":"object","properties":{"title":{"type":"string","minLength":1}}}
+                    """;
+        }
+
+        @Override
+        public Schema schema() {
+            return Schema.parse(jsonSchema());
+        }
     }
 
     @Json.Entity

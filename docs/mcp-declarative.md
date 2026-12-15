@@ -217,8 +217,10 @@ String search(Optional<Integer> limit) {
 
 Supported wrapped types include `String`, boxed numeric types, `Boolean`, custom JSON entity types,
 and collections declared as `List<T>` or `Collection<T>`, including `Optional<List<Note>>`.
-Array elements keep their order and may repeat. Custom types require `@Json.Entity`,
-`@JsonSchema.Schema`, and the corresponding Helidon annotation processors. Declare the wrapped type
+Array elements keep their order and may repeat. For custom types, enable the Helidon annotation processors
+for `@Json.Entity` and `@JsonSchema.Schema` to generate the JSON converter and named schema provider.
+You can also supply a `JsonSchemaProvider` service annotated with `@Service.NamedByType(YourEntity.class)`
+in the tool compilation. The compiler checks that the provider is registered. Declare the wrapped type
 explicitly; raw `Optional` is not supported.
 
 An anonymous entity schema inherits the tool's JSON Schema 2020-12 dialect. Give a custom schema an

@@ -65,9 +65,11 @@ class McpToolCodegen {
     private final CodegenContext context;
     private final McpRecorder recorder;
     private final CodegenLogger logger;
+    private final McpSchemaProviders schemaProviders;
 
-    McpToolCodegen(McpRecorder recorder, CodegenContext context) {
+    McpToolCodegen(McpRecorder recorder, CodegenContext context, McpSchemaProviders schemaProviders) {
         this.context = context;
+        this.schemaProviders = schemaProviders;
         this.recorder = recorder;
         this.logger = context.logger();
     }
@@ -138,13 +140,12 @@ class McpToolCodegen {
         }
 
         if (schema.isPresent()) {
-            String outputSchema = schema.flatMap(Annotation::typeValue)
-                    .map(TypeName::classNameWithTypes)
-                    .map(value -> value + "__JsonSchema")
+            TypeName entity = schema.flatMap(Annotation::typeValue)
                     .orElseThrow(() -> new CodegenException("Cannot parse output schema"));
-            builder.addContent("return Optional.of(Services.get(")
-                    .addContent(outputSchema)
-                    .addContent(".class).jsonSchema());");
+            schemaProviders.require(entity, element);
+            builder.addContent("return Optional.of(");
+            McpJsonSchemaCodegen.addProviderLookup(builder, entity);
+            builder.addContentLine(".jsonSchema());");
             return;
         }
 
@@ -178,6 +179,7 @@ class McpToolCodegen {
                 parameterType = optionalValueType(param);
                 nullable.add(param.elementName());
             }
+            McpJsonSchemaCodegen.entityType(parameterType).ifPresent(entity -> schemaProviders.require(entity, param));
             Optional<String> description = getDescription(param);
             var field = TypedElementInfo.builder()
                     .elementName(param.elementName())

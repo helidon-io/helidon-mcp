@@ -26,9 +26,7 @@ import java.util.Set;
 
 import io.helidon.codegen.classmodel.ClassModel;
 import io.helidon.codegen.classmodel.Method;
-import io.helidon.common.Api;
 import io.helidon.common.types.AccessModifier;
-import io.helidon.common.types.Annotation;
 import io.helidon.common.types.TypeName;
 import io.helidon.common.types.TypeNames;
 import io.helidon.common.types.TypedElementInfo;
@@ -37,8 +35,8 @@ import io.helidon.json.JsonParser;
 import io.helidon.json.JsonString;
 
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.getDescription;
-import static io.helidon.extensions.mcp.codegen.McpTypes.GLOBAL_SERVICE_REGISTRY;
 import static io.helidon.extensions.mcp.codegen.McpTypes.JSON_SCHEMA_PROVIDER;
+import static io.helidon.extensions.mcp.codegen.McpTypes.SERVICES;
 
 /**
  * For each class annotated with {@code io.helidon.extensions.mcp.server.Mcp.JsonSchema},
@@ -63,8 +61,6 @@ class McpJsonSchemaCodegen {
                                     List<TypedElementInfo> fields,
                                     List<String> required,
                                     Set<String> nullable) {
-        // Generated schemas may reference internal service descriptors produced by Helidon.
-        method.addAnnotation(Annotation.create(SuppressWarnings.class, Api.SUPPRESS_INTERNAL));
         method.addContentLine("var builder = new StringBuilder();");
         if (fields.stream().map(TypedElementInfo::typeName).anyMatch(type -> entityType(type).isPresent())) {
             classModel.addMethod(McpJsonSchemaCodegen::embeddedSchemaMethod);
@@ -112,6 +108,15 @@ class McpJsonSchemaCodegen {
         return isPrimitiveJsonSchemaType(type) ? Optional.empty() : Optional.of(type.genericTypeName());
     }
 
+    static void addProviderLookup(Method.Builder method, TypeName type) {
+        method.addContent(SERVICES)
+                .addContent(".getNamed(")
+                .addContent(JSON_SCHEMA_PROVIDER)
+                .addContent(".class, ")
+                .addContentLiteral(type.genericTypeName().fqName())
+                .addContent(")");
+    }
+
     private static void addPropertySchema(Method.Builder method, TypedElementInfo element, boolean nullable) {
         TypeName typeName = element.typeName();
         Optional<String> description = getDescription(element);
@@ -143,17 +148,9 @@ class McpJsonSchemaCodegen {
             method.addContentLine("builder.append(\"}\");");
             return;
         }
-        TypeName descriptor = TypeName.builder()
-                .packageName(typeName.packageName())
-                .className(typeName.className() + "__JsonSchema__ServiceDescriptor")
-                .build();
-        method.addContent("builder.append(embeddedSchema(")
-                .addContent(GLOBAL_SERVICE_REGISTRY)
-                .addContent(".registry().<")
-                .addContent(JSON_SCHEMA_PROVIDER)
-                .addContent(">get(")
-                .addContent(descriptor)
-                .addContentLine(".INSTANCE).orElseThrow().jsonSchema(), entitiesById));");
+        method.addContent("builder.append(embeddedSchema(");
+        addProviderLookup(method, typeName);
+        method.addContentLine(".jsonSchema(), entitiesById));");
     }
 
     private static void embeddedSchemaMethod(Method.Builder method) {
