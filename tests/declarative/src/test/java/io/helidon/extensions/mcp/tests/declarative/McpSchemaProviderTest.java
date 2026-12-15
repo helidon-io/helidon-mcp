@@ -150,6 +150,24 @@ class McpSchemaProviderTest {
     }
 
     @Test
+    void preservesLocalReferencesInAnonymousScalarEnumSchemas() {
+        JsonArray tools = toolsForDeploymentSchema("""
+                {"$ref":"#/$defs/Name","$defs":{"Name":{"type":"string"}}}
+                """);
+        JsonObject schema = inputSchema(tools, "deployment");
+        JsonObject property = schema.objectValue("properties").orElseThrow().objectValue("deployment").orElseThrow();
+        assertThat(property.stringValue("$ref").orElseThrow(), is("#/$defs/enum0"));
+
+        JsonObject definition = schema.objectValue("$defs").orElseThrow().objectValue("enum0").orElseThrow();
+        JsonObject named = definition.objectValue("$defs").orElseThrow().objectValue("Name").orElseThrow();
+        JsonArray expectedClause = JsonParser.create("[{\"$ref\":\"#/$defs/Name\"}]").readJsonArray();
+
+        assertAll(() -> assertThat(definition.containsKey("$id"), is(true)),
+                  () -> assertThat(definition.arrayValue("allOf").orElseThrow(), is(expectedClause)),
+                  () -> assertThat(named.stringValue("type").orElseThrow(), is("string")));
+    }
+
+    @Test
     void preservesLocalReferencesInAnonymousEnumItemSchemas() {
         JsonArray tools = toolsForDeploymentSchema("""
                 {"$ref":"#/$defs/Name","$defs":{"Name":{"type":"object","const":{"environment":"PRODUCTION"}}},

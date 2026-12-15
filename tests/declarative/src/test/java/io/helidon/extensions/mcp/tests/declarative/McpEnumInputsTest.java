@@ -136,15 +136,19 @@ class McpEnumInputsTest {
     }
 
     @Test
-    void embedsDeclaredSchemaWithoutResourceId() {
+    void assignsResourceIdToAnonymousScalarEnumSchema() {
         JsonObject expected = JsonParser.create("""
                 {"type":"object","title":"Reserved option"}
                 """).readJsonObject();
 
-        JsonObject option = schema("reservedOption").objectValue("properties").orElseThrow()
+        JsonObject schema = schema("reservedOption");
+        JsonObject option = schema.objectValue("properties").orElseThrow()
                 .objectValue("option").orElseThrow();
+        JsonObject definition = schema.objectValue("$defs").orElseThrow().objectValue("enum0").orElseThrow();
 
-        assertThat(option, is(expected));
+        assertAll(() -> assertThat(option.stringValue("$ref").orElseThrow(), is("#/$defs/enum0")),
+                  () -> assertThat(definition.containsKey("$id"), is(true)),
+                  () -> assertThat(JsonObject.builder().from(definition).unset("$id").build(), is(expected)));
     }
 
     @Test
