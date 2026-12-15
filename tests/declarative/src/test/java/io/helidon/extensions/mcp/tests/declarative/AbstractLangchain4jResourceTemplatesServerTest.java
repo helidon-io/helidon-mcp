@@ -18,12 +18,14 @@ package io.helidon.extensions.mcp.tests.declarative;
 
 import java.util.List;
 
+import dev.langchain4j.mcp.client.DefaultMcpClient;
 import dev.langchain4j.mcp.client.McpClient;
 import dev.langchain4j.mcp.client.McpReadResourceResult;
 import dev.langchain4j.mcp.client.McpResourceContents;
 import dev.langchain4j.mcp.client.McpResourceTemplate;
 import dev.langchain4j.mcp.client.McpTextResourceContents;
-import org.junit.jupiter.api.AfterAll;
+import dev.langchain4j.mcp.client.transport.McpTransport;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static io.helidon.extensions.mcp.tests.declarative.McpResourceTemplatesServer.RESOURCE_DESCRIPTION;
@@ -33,19 +35,21 @@ import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 
 abstract class AbstractLangchain4jResourceTemplatesServerTest {
-    protected static McpClient client;
+    private final McpClient client;
 
-    @AfterAll
-    static void afterAll() throws Exception {
-        if (client != null) {
-            client.close();
-        }
+    AbstractLangchain4jResourceTemplatesServerTest(McpTransport transport) {
+        client = new DefaultMcpClient.Builder().transport(transport).build();
+    }
+
+    @AfterEach
+    void closeClient() throws Exception {
+        client.close();
     }
 
     @Test
     void readResource() {
         List<McpResourceTemplate> result = client.listResourceTemplates();
-        assertThat(result.size(), is(6));
+        assertThat(result.size(), is(9));
 
         McpResourceTemplate first = result.getFirst();
         assertThat(first.name(), is("resource"));
@@ -82,6 +86,16 @@ abstract class AbstractLangchain4jResourceTemplatesServerTest {
         assertThat(sixth.uriTemplate(), is("{protocol}://{path}"));
         assertThat(sixth.mimeType(), is(RESOURCE_MEDIA_TYPE));
         assertThat(sixth.description(), is(RESOURCE_DESCRIPTION));
+
+        McpResourceTemplate seventh = result.get(6);
+        assertThat(seventh.name(), is("resource6"));
+        assertThat(seventh.uriTemplate(), is("docs://{collection}/{documentId}"));
+
+        McpResourceTemplate eighth = result.get(7);
+        assertThat(eighth.name(), is("resource7"));
+        assertThat(eighth.uriTemplate(), is("manuals://documents/{document.id}"));
+
+        assertThat(result.get(8).uriTemplate(), is("manuals://encoded/{document%2Did}/{document%2did}"));
     }
 
     @Test
@@ -112,5 +126,29 @@ abstract class AbstractLangchain4jResourceTemplatesServerTest {
         assertThat(text.text(), is("foobar"));
         assertThat(text.uri(), is("foo://bar"));
         assertThat(text.mimeType(), is(RESOURCE_MEDIA_TYPE));
+    }
+
+    @Test
+    void readResourceWithExplicitTemplateParam() {
+        McpReadResourceResult result = client.readResource("docs://manuals/42");
+
+        McpTextResourceContents content = (McpTextResourceContents) result.contents().getFirst();
+        assertThat(content.text(), is("manuals/42"));
+    }
+
+    @Test
+    void readResourceWithDottedTemplateParam() {
+        McpReadResourceResult result = client.readResource("manuals://documents/42");
+
+        McpTextResourceContents content = (McpTextResourceContents) result.contents().getFirst();
+        assertThat(content.text(), is("42"));
+    }
+
+    @Test
+    void readResourceWithPercentEncodedVariableNames() {
+        McpReadResourceResult result = client.readResource("manuals://encoded/first/second");
+
+        McpTextResourceContents content = (McpTextResourceContents) result.contents().getFirst();
+        assertThat(content.text(), is("first/second"));
     }
 }
