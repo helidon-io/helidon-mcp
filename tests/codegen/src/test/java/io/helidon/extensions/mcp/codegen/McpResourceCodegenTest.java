@@ -53,6 +53,20 @@ class McpResourceCodegenTest {
     }
 
     @Test
+    void rejectsNestedBraces() {
+        assertInvalidTemplateParam("docs://{{id}}", TypeNames.STRING, "id",
+                                   "Invalid resource URI template 'docs://{{id}}': every brace must belong to a simple "
+                                           + "{name} placeholder");
+    }
+
+    @Test
+    void rejectsUnmatchedBraceAfterPlaceholder() {
+        assertInvalidTemplateParam("docs://{id}}", TypeNames.STRING, "id",
+                                   "Invalid resource URI template 'docs://{id}}': every brace must belong to a simple "
+                                           + "{name} placeholder");
+    }
+
+    @Test
     void rejectsQueryOperatorInAlias() {
         assertInvalidTemplateParam("docs://library{?documentId}", TypeNames.STRING, "?documentId",
                                    "@Mcp.TemplateParam value '?documentId' must name a simple {name} placeholder in URI "
