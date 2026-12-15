@@ -167,9 +167,10 @@ For an unannotated enum, clients send a Java constant name such as `"SE"`, even 
 `["SE", "MP"]`.
 
 For an enum with `@JsonSchema.Schema`, clients send values in the representation described by the provider schema.
-Helidon JSON binding uses the enum deserializer for scalar arguments and for each array item. For example, an enum
-whose schema describes an object needs a registered `JsonDeserializer` that reads that object. Once registered, the
-deserializer can read `{"environment":"PRODUCTION"}` as either a scalar argument or an array item.
+Helidon JSON binding calls the enum deserializer for each non-null value, including array items. An explicit JSON
+`null` item reaches the tool as Java `null`. For example, an enum whose schema describes an object needs a registered
+`JsonDeserializer` that reads that object. Once registered, the deserializer can read `{"environment":"PRODUCTION"}`
+as either a scalar argument or an array item.
 The provider schema applies to both scalar arguments and array items. If several parameters share an identified enum
 schema, the tool embeds it once in the input schema's `$defs` and uses local references to it.
 
