@@ -47,6 +47,7 @@ import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isList;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isMcpType;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isNumber;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.userVariableName;
+import static io.helidon.extensions.mcp.codegen.McpJsonSchemaCodegen.addSchemaField;
 import static io.helidon.extensions.mcp.codegen.McpJsonSchemaCodegen.addSchemaMethodBody;
 import static io.helidon.extensions.mcp.codegen.McpOptionalInputCodegen.optionalValueType;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_DESCRIPTION;
@@ -140,16 +141,7 @@ class McpToolCodegen {
         if (schema.isPresent()) {
             TypeName outputSchema = schema.flatMap(Annotation::typeValue)
                     .orElseThrow(() -> new CodegenException("Cannot parse output schema"));
-            tool.addField(field -> field.name("outputSchema")
-                    .accessModifier(AccessModifier.PRIVATE)
-                    .isFinal(true)
-                    .type(TypeNames.STRING)
-                    .addContent(McpTypes.SERVICES)
-                    .addContent(".getNamed(")
-                    .addContent(TypeName.create("io.helidon.json.schema.spi.JsonSchemaProvider"))
-                    .addContent(".class, ")
-                    .addContentLiteral(outputSchema.fqName())
-                    .addContent(").jsonSchema()"));
+            addSchemaField(tool, "outputSchema", outputSchema, false);
             builder.addContent("return Optional.of(outputSchema);");
             return;
         }
@@ -186,8 +178,6 @@ class McpToolCodegen {
             if (TypeNames.OPTIONAL.equals(parameterType)) {
                 parameterType = optionalValueType(param);
                 nullable.add(param.elementName());
-            } else {
-                McpJsonSchemaCodegen.addInputSchema(tool, param);
             }
             Optional<String> description = getDescription(param);
             var field = TypedElementInfo.builder()
@@ -203,7 +193,7 @@ class McpToolCodegen {
         }
 
         if (!fields.isEmpty()) {
-            addSchemaMethodBody(method, classModel, fields, required, nullable);
+            addSchemaMethodBody(tool, method, classModel, fields, required, nullable);
         } else {
             method.addContentLine("return \"\";");
         }

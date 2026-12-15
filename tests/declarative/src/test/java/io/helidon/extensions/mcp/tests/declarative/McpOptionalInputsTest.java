@@ -707,6 +707,15 @@ class McpOptionalInputsTest {
     }
 
     @Test
+    void usesSchemaProviderRegisteredForEntityType() {
+        var valid = validate("namedNote", "{\"note\":{\"title\":\"entry\"}}");
+        var invalid = validate("namedNote", "{\"note\":{\"title\":\"\"}}");
+
+        assertAll(() -> assertThat(valid.errorMessage(), valid.valid(), is(true)),
+                  () -> assertThat(invalid.valid(), is(false)));
+    }
+
+    @Test
     void bindsOptionalExternalNoteAndListItems() {
         JsonObject input = JsonParser.create("""
                 {"note":{"title":"first"},"notes":[{"title":"second"},{"title":"third"}]}
