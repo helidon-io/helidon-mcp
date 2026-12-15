@@ -369,7 +369,7 @@ public final class Mcp {
     public @interface Resource {
         /**
          * URI of the resource. Use parameter within curly bracket, like {@code {parameter}}, to create
-         * a {@code Resource Template}.
+         * a {@code Resource Template}. Use {@link TemplateParam} when a method parameter has a different name.
          *
          * @return name
          */
@@ -388,6 +388,25 @@ public final class Mcp {
          * @return description
          */
         String description();
+    }
+
+    /**
+     * Binds a {@link String} parameter of a {@link Resource} method to a simple placeholder in its URI template.
+     * For example, {@code @Mcp.TemplateParam("name")} binds to {@code {name}}. A query expansion such as
+     * {@code {?name}} does not provide a simple placeholder.
+     * Annotation processing reports an error on a parameter of any other type.
+     * Unannotated string parameters bind by their Java parameter names.
+     */
+    @Target(PARAMETER)
+    @Retention(RUNTIME)
+    public @interface TemplateParam {
+        /**
+         * Name of the simple placeholder in the resource URI template, without the surrounding braces.
+         * Annotation processing reports an error if the URI template has no matching simple placeholder.
+         *
+         * @return template variable name
+         */
+        String value();
     }
 
     /**
