@@ -15,8 +15,12 @@
  */
 package io.helidon.extensions.mcp.tests.declarative.handlers;
 
+import java.util.List;
+
 import io.helidon.common.media.type.MediaTypes;
 import io.helidon.extensions.mcp.server.Mcp;
+import io.helidon.extensions.mcp.server.McpCompletionType;
+import io.helidon.extensions.mcp.tests.declarative.McpSplitServer;
 import io.helidon.json.binding.Json;
 import io.helidon.json.schema.JsonSchema;
 import io.helidon.service.registry.Service;
@@ -32,6 +36,7 @@ public final class SplitHandlers {
      * Tool holder with injected state.
      */
     @Service.Singleton
+    @Mcp.Register(McpSplitServer.ReverseServer.class)
     public static class Tools {
         @Service.Inject
         State state;
@@ -52,7 +57,8 @@ public final class SplitHandlers {
     /**
      * Resource holder with the same injected state.
      */
-    @Service.Singleton
+    @Mcp.Register(McpSplitServer.class)
+    @Mcp.Register(McpSplitServer.ReverseServer.class)
     public static class Resources {
         @Service.Inject
         State state;
@@ -67,6 +73,38 @@ public final class SplitHandlers {
                       mediaType = MediaTypes.TEXT_PLAIN_VALUE)
         public String value() {
             return state.value;
+        }
+    }
+
+    /**
+     * Prompt and resource-template completion backed by the same state as the tool.
+     */
+    @Mcp.Register(McpSplitServer.ReverseServer.class)
+    public static class Suggestions {
+        @Service.Inject
+        State state;
+
+        /**
+         * Render text with the current state.
+         *
+         * @param text prompt argument
+         * @return prompt text
+         */
+        @Mcp.Prompt("Render the shared state")
+        @Mcp.Name("state-prompt")
+        public String render(String text) {
+            return state.value + ": " + text;
+        }
+
+        /**
+         * Complete note text using the current state.
+         *
+         * @param text partial note text
+         * @return suggested values
+         */
+        @Mcp.Completion(value = "file://note/{text}", type = McpCompletionType.RESOURCE)
+        public List<String> complete(String text) {
+            return List.of(state.value + ": " + text);
         }
     }
 

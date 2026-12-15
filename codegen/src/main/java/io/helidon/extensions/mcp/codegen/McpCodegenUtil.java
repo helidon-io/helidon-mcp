@@ -253,7 +253,7 @@ class McpCodegenUtil {
     }
 
     static void addIcons(InnerClass.Builder builder, Annotated component) {
-        List<Annotation> icons = icons(component);
+        List<Annotation> icons = repeatableAnnotations(component, MCP_ICON_ANNOTATION, MCP_ICONS);
         if (!icons.isEmpty()) {
             builder.addField(field -> addIconsField(field, icons));
         }
@@ -274,7 +274,7 @@ class McpCodegenUtil {
     }
 
     static void addIconsToBuilder(Method.Builder builder, TypeInfo serverType) {
-        for (Annotation icon : icons(serverType)) {
+        for (Annotation icon : repeatableAnnotations(serverType, MCP_ICON_ANNOTATION, MCP_ICONS)) {
             builder.addContent("builder.addIcon(");
             addIcon(builder, icon);
             builder.addContentLine(");");
@@ -302,12 +302,12 @@ class McpCodegenUtil {
                 .addContent(")");
     }
 
-    private static List<Annotation> icons(Annotated component) {
+    static List<Annotation> repeatableAnnotations(Annotated component, TypeName single, TypeName container) {
         List<Annotation> result = new ArrayList<>();
         for (Annotation annotation : component.annotations()) {
-            if (MCP_ICON_ANNOTATION.equals(annotation.typeName())) {
+            if (single.equals(annotation.typeName())) {
                 result.add(annotation);
-            } else if (MCP_ICONS.equals(annotation.typeName())) {
+            } else if (container.equals(annotation.typeName())) {
                 result.addAll(annotation.annotationValues().orElseGet(List::of));
             }
         }

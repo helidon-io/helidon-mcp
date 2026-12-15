@@ -35,7 +35,9 @@ class McpRecorder {
     private final List<TypeName> subscribers;
     private final List<TypeName> unsubscribers;
     private final Map<String, TypeName> toolOwners = new HashMap<>();
+    private final Map<String, TypeName> promptOwners = new HashMap<>();
     private final Map<String, TypeName> resourceOwners = new HashMap<>();
+    private final Map<String, TypeName> completionOwners = new HashMap<>();
 
     McpRecorder() {
         tools = new ArrayList<>();
@@ -51,7 +53,8 @@ class McpRecorder {
         tools.add(type);
     }
 
-    void prompt(TypeName type) {
+    void prompt(String name, TypeName type, TypeName owner, TypedElementInfo method) {
+        checkOwner(promptOwners, name, owner, method, "prompt name");
         prompts.add(type);
     }
 
@@ -60,7 +63,8 @@ class McpRecorder {
         resources.add(type);
     }
 
-    void completion(TypeName type) {
+    void completion(String referenceType, String reference, TypeName type, TypeName owner, TypedElementInfo method) {
+        checkOwner(completionOwners, referenceType + ":" + reference, owner, method, "completion reference");
         completions.add(type);
     }
 
@@ -104,7 +108,9 @@ class McpRecorder {
         subscribers.clear();
         unsubscribers.clear();
         toolOwners.clear();
+        promptOwners.clear();
         resourceOwners.clear();
+        completionOwners.clear();
     }
 
     private static void checkOwner(Map<String, TypeName> owners,

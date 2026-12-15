@@ -27,14 +27,18 @@ import io.helidon.common.types.ElementKind;
 import io.helidon.common.types.TypeInfo;
 import io.helidon.common.types.TypeName;
 
+import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_REGISTER;
+import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_REGISTRATIONS;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_SERVER;
 import static io.helidon.extensions.mcp.codegen.McpTypes.SCOPE_ANNOTATION;
 import static io.helidon.extensions.mcp.codegen.McpTypes.SERVICE_SINGLETON;
 
 /**
- * Type mapper provider to map class annotated with {@code @Mcp.Server}.
+ * Type mapper provider for classes declaring an MCP server or registration.
  */
 public final class McpServerTypeMapperProvider implements TypeMapperProvider {
+    private static final Set<TypeName> ANNOTATIONS = Set.of(MCP_SERVER, MCP_REGISTER, MCP_REGISTRATIONS);
+
     @Override
     public TypeMapper create(CodegenOptions codegenOptions) {
         return new McpServerTypeMapper();
@@ -42,27 +46,33 @@ public final class McpServerTypeMapperProvider implements TypeMapperProvider {
 
     @Override
     public Set<TypeName> supportedAnnotations() {
-        return Set.of(MCP_SERVER);
+        return ANNOTATIONS;
     }
 
     /**
      * Type mapper that adds a service scope annotation if not present.
      */
     static class McpServerTypeMapper implements TypeMapper {
-        private static final Annotation SERVICE_SINGLETON_ANNOTATION = Annotation.create(SERVICE_SINGLETON);
+        private static final Annotation SERVICE_SINGLETON_ANNOTATION = Annotation.builder()
+                .typeName(SERVICE_SINGLETON)
+                .addMetaAnnotation(Annotation.create(SCOPE_ANNOTATION))
+                .build();
 
         @Override
         public boolean supportsType(TypeInfo typeInfo) {
-            return typeInfo.kind() == ElementKind.CLASS && typeInfo.hasAnnotation(MCP_SERVER);
+            return typeInfo.kind() == ElementKind.CLASS && ANNOTATIONS.stream().anyMatch(typeInfo::hasAnnotation);
         }
 
         @Override
         public Optional<TypeInfo> map(CodegenContext context, TypeInfo typeInfo) {
             if (hasNoScopeAnnotation(typeInfo)) {
                 context.logger().log(System.Logger.Level.DEBUG, "Class " + typeInfo.declaredType().className()
-                        + " has no scope annotation. Making this server a singleton.");
+                        + " has no scope annotation. Making it a singleton.");
                 return Optional.of(TypeInfo.builder(typeInfo)
                                            .addAnnotation(SERVICE_SINGLETON_ANNOTATION)
+                                           // The service descriptor generator reads meta-annotations from this index.
+                                           .addReferencedTypeNamesToAnnotations(SERVICE_SINGLETON,
+                                                                                SERVICE_SINGLETON_ANNOTATION.metaAnnotations())
                                            .build());
             }
             return Optional.of(typeInfo);

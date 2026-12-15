@@ -59,21 +59,32 @@ class McpServer {
 
 #### Organizing handlers across classes
 
-Use `handlers` on `@Mcp.Server` to include `@Mcp.Tool` and `@Mcp.Resource` methods from other classes. They are registered
-alongside methods declared on the server itself, under the same endpoint and configuration. The classes must be Helidon
-services so that the generated server can look them up and their dependencies can be injected.
-Compile the handler classes and the server together. Handler classes from precompiled dependencies are not supported.
+Use `@Mcp.Register` on a server to name a handler class, or on a handler class to name its server. Either placement
+exposes the handler's `@Mcp.Tool`, `@Mcp.Resource`, `@Mcp.Prompt`, and `@Mcp.Completion` methods alongside the server's
+own methods, on the same endpoint. A completion can refer to a prompt or resource template declared in another registered class.
+Repeat the annotation to name additional classes. Declaring the same association on both classes registers it only once.
 
 ```java
-@Mcp.Server(value = "Calendar", handlers = {CalendarTools.class, CalendarResources.class})
+@Mcp.Server("Calendar")
 @Mcp.Path("/calendar")
+@Mcp.Register(CalendarTools.class)
 class CalendarServer {
+}
+
+@Mcp.Register(CalendarServer.class)
+class CalendarResources {
+    // Declare @Mcp.Resource methods here.
 }
 ```
 
-For example, mark `CalendarTools` and `CalendarResources` with `@Service.Singleton`, not `@Mcp.Server`. The generated server
-calls the handler methods directly: use public classes and methods when they are in a different package. Different classes
-on the same server must not declare the same tool name or resource URI.
+Helidon resolves handlers when their methods are invoked, using the service registry that created the endpoint. A class declaring
+`@Mcp.Register` defaults to a singleton unless it has an explicit scope. A class only named by the server
+(like `CalendarTools`) must be a Helidon service, for example by declaring `@Service.Singleton`.
+For `@Service.PerRequest` handlers, enable WebServer request scope (`server.features.request-scope.enabled: true`).
+A registered handler must declare at least one tool, resource, prompt, or completion. Compile handlers and their server
+in the same annotation processing round; precompiled types or types generated in a different round cannot be registered this way.
+Use public classes and methods when registering across packages. Different classes on the same server must not declare the
+same tool name, resource URI, prompt name, or completion reference of the same type (prompt or resource).
 
 #### Configuration
 
@@ -255,8 +266,9 @@ public record Foo(String bar) {
 Use JSON Schema to validate and describe input parameters and their structure. You can define schemas via the `@JsonSchema.Schema`
 annotation. The complete documentation is available on [Helidon documentation](https://helidon.io/docs/v4/se/json/schema).
 
-POJO tool inputs and classes referenced by `@Mcp.ToolOutputSchema` require a generated schema provider. Add
-`@JsonSchema.Schema` to the type and enable Helidon's JSON Schema annotation processor when compiling that type.
+POJO tool inputs and classes referenced by `@Mcp.ToolOutputSchema` require a generated schema provider and its service
+descriptor for the exact type. Add `@JsonSchema.Schema` and enable Helidon's JSON Schema and service registry code generation
+when compiling that type, including when the type is supplied by a dependency.
 
 #### Tool Result
 

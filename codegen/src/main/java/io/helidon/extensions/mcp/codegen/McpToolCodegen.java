@@ -242,7 +242,7 @@ class McpToolCodegen {
                     .increaseContentPadding()
                     .addContent(".addTextContent(")
                     .addContent(delegate)
-                    .addContent(".")
+                    .addContent(".get().")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)
@@ -253,7 +253,7 @@ class McpToolCodegen {
         if (returnType.equals(MCP_TOOL_RESULT)) {
             builder.addContent("return ")
                     .addContent(delegate)
-                    .addContent(".")
+                    .addContent(".get().")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)

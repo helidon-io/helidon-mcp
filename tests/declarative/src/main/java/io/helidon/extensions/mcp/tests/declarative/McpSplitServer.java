@@ -16,14 +16,62 @@
 package io.helidon.extensions.mcp.tests.declarative;
 
 import io.helidon.extensions.mcp.server.Mcp;
+import io.helidon.extensions.mcp.server.McpCompletionRequest;
+import io.helidon.extensions.mcp.server.McpCompletionResult;
+import io.helidon.extensions.mcp.server.McpPromptResult;
 import io.helidon.extensions.mcp.tests.declarative.handlers.SplitHandlers;
 
-@Mcp.Server(value = "split-server", handlers = {SplitHandlers.Tools.class, SplitHandlers.Resources.class})
+/**
+ * Server declaring its handlers explicitly.
+ */
+@Mcp.Server("split-server")
 @Mcp.Path("/split-server")
-class McpSplitServer {
+@Mcp.Register(McpSplitServer.LocalHandlers.class)
+@Mcp.Register(SplitHandlers.Tools.class)
+@Mcp.Register(SplitHandlers.Resources.class)
+@Mcp.Register(SplitHandlers.Suggestions.class)
+public class McpSplitServer {
     @Mcp.Tool("Tool declared on the server")
     @Mcp.Name("local-update")
     String update() {
         return "local";
+    }
+
+    /**
+     * Server named by the handlers instead.
+     */
+    @Mcp.Server("reverse-server")
+    @Mcp.Path("/reverse-server")
+    public static class ReverseServer {
+        @Mcp.Tool("Tool declared on the server")
+        @Mcp.Name("local-update")
+        String update() {
+            return "reverse";
+        }
+    }
+
+    @Mcp.Register(ReverseServer.class)
+    static class LocalHandlers {
+        @Mcp.Tool("Echo a note")
+        @Mcp.Resource(uri = "file://note/{text}", description = "Note by text", mediaType = "text/plain")
+        String note(String text) {
+            return text;
+        }
+
+        @Mcp.Resource(uri = "file://note", description = "Note", mediaType = "text/plain")
+        String note() {
+            return "note";
+        }
+
+        @Mcp.Prompt("Render a note")
+        @Mcp.Name("note-prompt")
+        McpPromptResult render(String text) {
+            return McpPromptResult.builder().addTextContent("note: " + text).build();
+        }
+
+        @Mcp.Completion("state-prompt")
+        McpCompletionResult complete(McpCompletionRequest request) {
+            return McpCompletionResult.create("prompt: " + request.value());
+        }
     }
 }

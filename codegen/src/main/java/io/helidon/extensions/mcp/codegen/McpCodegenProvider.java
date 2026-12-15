@@ -23,6 +23,10 @@ import io.helidon.codegen.spi.CodegenExtension;
 import io.helidon.codegen.spi.CodegenExtensionProvider;
 import io.helidon.common.types.TypeName;
 
+import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_COMPLETION;
+import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_PROMPT;
+import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_REGISTER;
+import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_REGISTRATIONS;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_RESOURCE;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_SERVER;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_TOOL;
@@ -39,7 +43,7 @@ public class McpCodegenProvider implements CodegenExtensionProvider {
 
     @Override
     public Set<TypeName> supportedAnnotations() {
-        return Set.of(MCP_SERVER, MCP_TOOL, MCP_RESOURCE);
+        return Set.of(MCP_SERVER, MCP_REGISTER, MCP_REGISTRATIONS, MCP_TOOL, MCP_RESOURCE, MCP_PROMPT, MCP_COMPLETION);
     }
 
     @Override

@@ -204,7 +204,7 @@ class McpResourceCodegen {
         if (returnType.equals(MCP_RESOURCE_RESULT)) {
             builder.addContent("return ")
                     .addContent(delegate)
-                    .addContent(".")
+                    .addContent(".get().")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)
@@ -218,7 +218,7 @@ class McpResourceCodegen {
                     .increaseContentPadding()
                     .addContent(".addTextContent(")
                     .addContent(delegate)
-                    .addContent(".")
+                    .addContent(".get().")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)
@@ -267,7 +267,7 @@ class McpResourceCodegen {
         }
         if (element.signature().type().equals(TypeNames.PRIMITIVE_VOID)) {
             String params = String.join(", ", parameters);
-            builder.addContent("delegate.")
+            builder.addContent("delegate.get().")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)

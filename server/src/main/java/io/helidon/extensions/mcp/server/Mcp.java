@@ -97,13 +97,39 @@ public final class Mcp {
          * @return server name
          */
         String value() default "mcp-server";
+    }
 
+    /**
+     * Associates a class that declares tools, resources, prompts, or completions with an MCP server.
+     * On a {@link Server} class, the value identifies a handler class. On a handler class,
+     * the value identifies the server that exposes its methods. Both classes must be compiled in the
+     * same annotation processing round, and the handler must declare at least one supported component.
+     * The annotated class defaults to a singleton if it has no explicit service scope.
+     */
+    @Target(TYPE)
+    @Retention(CLASS)
+    @Repeatable(Registrations.class)
+    public @interface Register {
         /**
-         * Additional Helidon service classes compiled with this server that declare tools and resources.
+         * The handler or server class, depending on where this annotation is placed.
          *
-         * @return classes declaring tool or resource methods
+         * @return the referenced class
          */
-        Class<?>[] handlers() default {};
+        Class<?> value();
+    }
+
+    /**
+     * Container for repeated {@link Register} annotations.
+     */
+    @Target(TYPE)
+    @Retention(CLASS)
+    public @interface Registrations {
+        /**
+         * Registrations declared on this class.
+         *
+         * @return the registrations
+         */
+        Register[] value();
     }
 
     /**
@@ -240,10 +266,7 @@ public final class Mcp {
 
     /**
      * Annotation to define an MCP Tool.
-     * A tool is a none static method and must be located in a class annotated with
-     * {@link io.helidon.extensions.mcp.server.Mcp.Server}. This way, the tool is
-     * automatically registered to the server.
-     *
+     * Declare the instance method on a {@link Server} or on a handler associated with it using {@link Register}.
      */
     @Target(METHOD)
     @Retention(RUNTIME)
@@ -338,9 +361,7 @@ public final class Mcp {
 
     /**
      * Annotation to define an MCP Prompt.
-     * A prompt is a none static method and must be located in a class annotated with
-     * {@link io.helidon.extensions.mcp.server.Mcp.Server}. This way, the prompt is
-     * automatically registered to the server.
+     * Declare the instance method on a {@link Server} or on a handler associated with it using {@link Register}.
      */
     @Target(METHOD)
     @Retention(RUNTIME)
@@ -355,8 +376,7 @@ public final class Mcp {
 
     /**
      * Annotation to define an MCP resource.
-     * A resource is a none static method and must be located in a class annotated with
-     * {@link io.helidon.extensions.mcp.server.Mcp.Server}. This way, the resource is automatically registered to the server.
+     * Declare the instance method on a {@link Server} or on a handler associated with it using {@link Register}.
      * <p>
      * This annotation supports two kinds of Resource:
      * <ul>
@@ -400,6 +420,7 @@ public final class Mcp {
     /**
      * Annotation to define a completion for {@link io.helidon.extensions.mcp.server.Mcp.Prompt}
      * argument and {@link io.helidon.extensions.mcp.server.Mcp.Resource} template uri.
+     * Declare the instance method on a {@link Server} or on a handler associated with it using {@link Register}.
      */
     @Target(METHOD)
     @Retention(RUNTIME)

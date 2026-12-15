@@ -25,12 +25,17 @@ import java.util.Optional;
 import io.helidon.codegen.CodegenException;
 import io.helidon.codegen.RoundContext;
 import io.helidon.codegen.classmodel.Method;
+import io.helidon.common.types.Annotation;
+import io.helidon.common.types.TypeInfo;
 import io.helidon.common.types.TypeName;
 import io.helidon.common.types.TypeNames;
 import io.helidon.common.types.TypedElementInfo;
 
+import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.generatedTypeName;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.getDescription;
-import static io.helidon.extensions.mcp.codegen.McpTypes.SERVICES;
+import static io.helidon.service.codegen.ServiceCodegenTypes.SERVICE_ANNOTATION_NAMED;
+import static io.helidon.service.codegen.ServiceCodegenTypes.SERVICE_ANNOTATION_NAMED_BY_TYPE;
+import static io.helidon.service.codegen.ServiceCodegenTypes.SERVICE_DESCRIPTOR;
 
 /**
  * For each class annotated with {@code io.helidon.extensions.mcp.server.Mcp.JsonSchema},
@@ -119,8 +124,7 @@ class McpJsonSchemaCodegen {
 
     void addSchemaLookup(Method.Builder method, TypeName typeName, TypedElementInfo tool) {
         requiredSchemas.putIfAbsent(typeName, tool);
-        method.addContent(SERVICES)
-                .addContent(".getNamed(")
+        method.addContent("registry.getNamed(")
                 .addContent(JSON_SCHEMA_PROVIDER)
                 .addContent(".class, ")
                 .addContentLiteral(typeName.fqName())
@@ -134,12 +138,32 @@ class McpJsonSchemaCodegen {
                     .packageName(type.packageName())
                     .className(type.className() + "__JsonSchema")
                     .build();
-            if (context.typeInfo(provider).isEmpty()) {
+            boolean matches = context.typeInfo(provider)
+                    .filter(info -> info.findInHierarchy(JSON_SCHEMA_PROVIDER).isPresent())
+                    .flatMap(McpJsonSchemaCodegen::providerName)
+                    .filter(type.fqName()::equals)
+                    .isPresent();
+            if (!matches) {
                 throw new CodegenException("No generated JSON schema provider for " + type.fqName()
                                                    + ". Add @JsonSchema.Schema and enable Helidon JSON Schema codegen.",
                                            tool.originatingElementValue());
             }
+            TypeName descriptor = generatedTypeName(provider, "ServiceDescriptor");
+            if (context.typeHierarchyResolver().resolveSupertype(descriptor, SERVICE_DESCRIPTOR).isEmpty()) {
+                throw new CodegenException("No service descriptor for the generated JSON schema provider for " + type.fqName()
+                                                   + ". Enable Helidon service registry codegen when compiling the schema type.",
+                                           tool.originatingElementValue());
+            }
         });
+    }
+
+    private static Optional<String> providerName(TypeInfo provider) {
+        // Service codegen may already have mapped @NamedByType to @Named.
+        return provider.findAnnotation(SERVICE_ANNOTATION_NAMED)
+                .flatMap(Annotation::stringValue)
+                .or(() -> provider.findAnnotation(SERVICE_ANNOTATION_NAMED_BY_TYPE)
+                        .flatMap(Annotation::typeValue)
+                        .map(TypeName::fqName));
     }
 
     private static void addDescription(Method.Builder method, String description) {
