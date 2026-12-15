@@ -15,6 +15,7 @@
  */
 package io.helidon.extensions.mcp.tests.declarative;
 
+import java.net.URI;
 import java.util.List;
 
 import io.helidon.json.JsonArray;
@@ -33,7 +34,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertAll;
 
 @ServerTest
@@ -119,7 +119,7 @@ class McpEnumInputsTest {
         JsonObject reserved = schema.objectValue("$defs").orElseThrow().objectValue("enum0").orElseThrow();
 
         assertAll(() -> assertThat(schema.objectValue("properties").orElseThrow(), is(expected)),
-                  () -> assertThat(reserved.stringValue("$id").orElseThrow(), startsWith("?helidon-mcp-enum=")),
+                  () -> assertThat(URI.create(reserved.stringValue("$id").orElseThrow()).isAbsolute(), is(true)),
                   () -> assertThat(reserved.stringValue("type").orElseThrow(), is("object")),
                   () -> assertThat(reserved.stringValue("title").orElseThrow(), is("Reserved option")));
     }

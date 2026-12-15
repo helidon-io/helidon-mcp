@@ -173,8 +173,9 @@ startup and builds the input schema once for that tool instance. You can use a g
 under the input type's canonical name. If the registry
 has no matching provider, startup fails with the name of the input type.
 An anonymous provider schema inherits Draft 2020-12 from the enclosing tool schema. For an enum scalar or collection
-item, Helidon assigns the anonymous schema a resource ID inside `$defs`, so its local references resolve within the
-provider schema. If an anonymous provider declares another dialect, registration fails with the dialect and input type
+item, Helidon assigns the anonymous schema an absolute resource ID inside `$defs`, so its local references resolve
+within the provider schema. Providers that use relative references to external schemas should declare an absolute `$id`
+as the base URI. If an anonymous provider declares another dialect, registration fails with the dialect and input type
 so the provider can supply a compatible schema.
 
 For a tool parameter with a boolean provider schema, discovery emits the equivalent schema object. `true` becomes
