@@ -18,18 +18,23 @@ package io.helidon.extensions.mcp.codegen;
 
 import java.math.BigDecimal;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import io.helidon.codegen.classmodel.ClassModel;
 import io.helidon.codegen.classmodel.InnerClass;
 import io.helidon.codegen.classmodel.Method;
 import io.helidon.common.Api;
+import io.helidon.common.types.AccessModifier;
 import io.helidon.common.types.Annotation;
 import io.helidon.common.types.TypeName;
 import io.helidon.common.types.TypeNames;
 import io.helidon.common.types.TypedElementInfo;
+import io.helidon.json.JsonObject;
+import io.helidon.json.JsonParser;
 import io.helidon.json.JsonString;
 
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.getDescription;
@@ -56,12 +61,18 @@ class McpJsonSchemaCodegen {
     }
 
     static void addSchemaMethodBody(Method.Builder method,
+                                    ClassModel.Builder classModel,
                                     List<TypedElementInfo> fields,
                                     List<String> required,
                                     Set<String> nullable) {
         // Generated schemas may reference internal service descriptors produced by Helidon.
         method.addAnnotation(Annotation.create(SuppressWarnings.class, Api.SUPPRESS_INTERNAL));
         method.addContentLine("var builder = new StringBuilder();");
+        if (fields.stream().map(TypedElementInfo::typeName).anyMatch(McpJsonSchemaCodegen::hasEntitySchema)) {
+            classModel.addMethod(McpJsonSchemaCodegen::embeddedSchemaMethod);
+            method.addContent("var entitiesById = new ").addContent(HashMap.class)
+                    .addContent("<String, ").addContent(JsonObject.class).addContentLine(">();");
+        }
         method.addContentLine("builder.append(\"{\");");
         method.addContentLine("builder.append(\"\\\"type\\\": \\\"object\\\", \\\"properties\\\": {\");");
 
@@ -131,13 +142,52 @@ class McpJsonSchemaCodegen {
                 .packageName(typeName.packageName())
                 .className(typeName.className() + "__JsonSchema__ServiceDescriptor")
                 .build();
-        method.addContent("builder.append(")
+        method.addContent("builder.append(embeddedSchema(")
                 .addContent(GLOBAL_SERVICE_REGISTRY)
                 .addContent(".registry().<")
                 .addContent(JSON_SCHEMA_PROVIDER)
                 .addContent(">get(")
                 .addContent(descriptor)
-                .addContentLine(".INSTANCE).orElseThrow().jsonSchema());");
+                .addContentLine(".INSTANCE).orElseThrow().jsonSchema(), entitiesById));");
+    }
+
+    private static void embeddedSchemaMethod(Method.Builder method) {
+        method.name("embeddedSchema")
+                .isStatic(true)
+                .accessModifier(AccessModifier.PRIVATE)
+                .returnType(TypeName.create(JsonObject.class))
+                .addParameter(param -> param.name("schema").type(TypeNames.STRING))
+                .addParameter(param -> param.name("entitiesById").type(TypeName.builder(TypeNames.MAP)
+                        .addTypeArgument(TypeNames.STRING)
+                        .addTypeArgument(TypeName.create(JsonObject.class))
+                        .build()))
+                .addContent("var entity = ").addContent(JsonParser.class).addContentLine(".create(schema).readJsonObject();")
+                .addContentLine("var id = entity.stringValue(\"$id\");")
+                .addContentLine("if (id.isEmpty()) {")
+                .addContentLine("var dialect = entity.stringValue(\"$schema\");")
+                .addContentLine("if (dialect.isPresent() && !dialect.get().equals(\"https://json-schema.org/draft/2020-12/schema\")")
+                .addContentLine("        && !dialect.get().equals(\"https://json-schema.org/draft/2020-12/schema#\")) {")
+                .addContentLine("throw new IllegalStateException(\"An embedded schema with another dialect requires an $id\");")
+                .addContentLine("}")
+                .addContent("return ").addContent(JsonObject.class)
+                .addContentLine(".builder().from(entity).unset(\"$schema\").build();")
+                .addContentLine("}")
+                .addContentLine("var previous = entitiesById.putIfAbsent(id.get(), entity);")
+                .addContentLine("if (previous == null) {")
+                .addContentLine("return entity;")
+                .addContentLine("}")
+                .addContentLine("if (!previous.equals(entity)) {")
+                .addContentLine("throw new IllegalStateException(\"Conflicting tool input schemas for \" + id.get());")
+                .addContentLine("}")
+                .addContent("return ").addContent(JsonObject.class)
+                .addContentLine(".builder().set(\"$ref\", id.get()).build();");
+    }
+
+    private static boolean hasEntitySchema(TypeName type) {
+        while (isCollection(type)) {
+            type = type.typeArguments().getFirst();
+        }
+        return !isPrimitiveJsonSchemaType(type);
     }
 
     private static void addTypeSchemaBody(Method.Builder method, TypeName typeName, boolean optionalInput) {

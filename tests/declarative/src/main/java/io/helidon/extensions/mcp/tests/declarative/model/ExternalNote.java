@@ -25,5 +25,6 @@ import io.helidon.json.schema.JsonSchema;
  */
 @Json.Entity
 @JsonSchema.Schema
+@JsonSchema.Id("urn:helidon:test:external-note")
 public record ExternalNote(String title) {
 }
