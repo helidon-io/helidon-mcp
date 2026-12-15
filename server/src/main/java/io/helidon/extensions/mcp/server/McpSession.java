@@ -38,6 +38,7 @@ import static io.helidon.extensions.mcp.server.McpSession.State.UNINITIALIZED;
 
 class McpSession {
     private static final System.Logger LOGGER = System.getLogger(McpSession.class.getName());
+    private static final String PRIMING_PROTOCOL_VERSION = McpProtocolVersion.VERSION_2025_11_25.text();
 
     private final String id;
     private final McpSessions sessions;
@@ -97,7 +98,7 @@ class McpSession {
     McpSession createTransport(JsonValue id, JsonRpcRequest req, JsonRpcResponse res) {
         String key = id.toString();
         if (transports.get(key).isEmpty()) {
-            McpTransport transport = this.manager.create(req, res);
+            McpTransport transport = primeStream(req) ? manager.createPrime(req, res) : manager.create(req, res);
             transports.put(key, transport);
         }
         return this;
@@ -254,6 +255,16 @@ class McpSession {
 
     State state() {
         return state.get();
+    }
+
+    private boolean primeStream(JsonRpcRequest request) {
+        if (state() == UNINITIALIZED) {
+            // Stateless requests have no negotiated version.
+            return request.headers().first(McpProtocolVersion.HEADER_NAME)
+                    .filter(PRIMING_PROTOCOL_VERSION::equals)
+                    .isPresent();
+        }
+        return protocolVersion == McpProtocolVersion.VERSION_2025_11_25;
     }
 
     enum State {
