@@ -235,10 +235,15 @@ class McpJsonSchemaCodegen {
     }
 
     private void addAnonymousEnumResource(Method.Builder method, String name) {
-        // A query-only identifier creates a resource while preserving the document's path for relative references.
-        String id = "?helidon-mcp-enum=" + toolSchemaId + "-" + name;
-        method.addContent("var resource = ").addContent(JsonObject.class)
-                .addContent(".builder().from(object).set(\"$id\", ").addContentLiteral(id).addContentLine(");");
+        // Clients can load the tool schema without a retrieval URI.
+        // A distinct authority also separates relative IDs below each provider schema.
+        String resourceKey = toolSchemaId + "/" + name + "/";
+        method.addContent("var id = ").addContentLiteral("https://").addContent(" + ").addContent(UUID.class)
+                .addContent(".nameUUIDFromBytes((").addContentLiteral(resourceKey).addContent(" + object).getBytes(")
+                .addContent(StandardCharsets.class).addContent(".UTF_8)) + ")
+                .addContentLiteral(".mcp-schema.invalid/schema").addContentLine(";")
+                .addContent("var resource = ").addContent(JsonObject.class)
+                .addContentLine(".builder().from(object).set(\"$id\", id);");
         // Keep a root $ref as an applicator so validators can enter the new resource before following it.
         method.addContentLine("object.value(\"$ref\").ifPresent(ref -> {")
                 .addContent("var clauses = new ").addContent(ArrayList.class)

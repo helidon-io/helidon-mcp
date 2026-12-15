@@ -15,7 +15,10 @@
  */
 package io.helidon.extensions.mcp.tests.declarative;
 
+import java.net.URI;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 import io.helidon.common.Weighted;
 import io.helidon.extensions.mcp.server.Mcp;
@@ -42,7 +45,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -186,13 +188,52 @@ class McpSchemaProviderTest {
         JsonArray expectedClauses = JsonParser.create("[{\"maxProperties\":1},{\"$ref\":\"#/$defs/Name\"}]").readJsonArray();
         String id = definition.stringValue("$id").orElseThrow();
 
-        assertAll(() -> assertThat(id, startsWith("?helidon-mcp-enum=")),
+        assertAll(() -> assertThat(URI.create(id).isAbsolute(), is(true)),
                   () -> assertThat(mixedDefinition.stringValue("$id").orElseThrow(), not(is(id))),
                   () -> assertThat(definition.containsKey("$ref"), is(false)),
                   () -> assertThat(clauses, is(expectedClauses)),
                   () -> assertThat(namedSchema.stringValue("type").orElseThrow(), is("object")),
                   () -> assertThat(namedSchema.objectValue("const").orElseThrow().stringValue("environment").orElseThrow(),
                                    is("PRODUCTION")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"deployment", "deploymentList", "deploymentPlan"})
+    void assignsAbsoluteIdToAnonymousEnumSchema(String toolName) {
+        JsonArray tools = toolsForDeploymentSchema("{\"type\":\"string\"}");
+        JsonObject definition = inputSchema(tools, toolName).objectValue("$defs").orElseThrow()
+                .objectValue("enum0").orElseThrow();
+        URI id = URI.create(definition.stringValue("$id").orElseThrow());
+
+        assertThat("embedded schema has an absolute base URI", id.isAbsolute(), is(true));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"deployment", "deploymentList"})
+    void distinguishesResourceIdsForDifferentAnonymousSchemas(String toolName) {
+        String template = """
+                {"$ref":"/child.json","$defs":{"child":{"$id":"/child.json","const":"%s"}}}
+                """;
+        var declaredSchema = new AtomicReference<>(template.formatted("PRODUCTION"));
+        registerDeploymentSchema(declaredSchema::get);
+        JsonArray production = listDeploymentTools(deploymentServer());
+        declaredSchema.set(template.formatted("DEVELOPMENT"));
+        JsonArray development = listDeploymentTools(deploymentServer());
+        JsonObject first = inputSchema(production, toolName).objectValue("$defs").orElseThrow()
+                .objectValue("enum0").orElseThrow();
+        JsonObject second = inputSchema(development, toolName).objectValue("$defs").orElseThrow()
+                .objectValue("enum0").orElseThrow();
+        JsonObject firstChild = first.objectValue("$defs").orElseThrow().objectValue("child").orElseThrow();
+        JsonObject secondChild = second.objectValue("$defs").orElseThrow().objectValue("child").orElseThrow();
+        URI firstId = URI.create(first.stringValue("$id").orElseThrow());
+        URI secondId = URI.create(second.stringValue("$id").orElseThrow());
+        URI firstChildId = firstId.resolve(firstChild.stringValue("$id").orElseThrow());
+        URI secondChildId = secondId.resolve(secondChild.stringValue("$id").orElseThrow());
+
+        assertAll(() -> assertThat(firstChild.stringValue("const").orElseThrow(), is("PRODUCTION")),
+                  () -> assertThat(secondChild.stringValue("const").orElseThrow(), is("DEVELOPMENT")),
+                  () -> assertThat(secondId, not(is(firstId))),
+                  () -> assertThat(secondChildId, not(is(firstChildId))));
     }
 
     @ParameterizedTest
@@ -296,6 +337,16 @@ class McpSchemaProviderTest {
     }
 
     private static WebServerConfig.Builder deploymentServer(String declaredSchema) {
+        registerDeploymentSchema(() -> declaredSchema);
+        return deploymentServer();
+    }
+
+    private static WebServerConfig.Builder deploymentServer() {
+        return WebServer.builder().port(0).featuresDiscoverServices(false)
+                .routing(routing -> routing.addFeature(new McpEnumInputsServer__McpServer()));
+    }
+
+    private static void registerDeploymentSchema(Supplier<String> declaredSchema) {
         var provider = new HandWrittenSchema() {
             @Override
             public Class<?> schemaClass() {
@@ -304,17 +355,19 @@ class McpSchemaProviderTest {
 
             @Override
             public String jsonSchema() {
-                return declaredSchema;
+                return declaredSchema.get();
             }
         };
         Services.addNamed(JsonSchemaProvider.class, Weighted.DEFAULT_WEIGHT + 1, provider,
                           provider.schemaClass().getCanonicalName());
-        return WebServer.builder().port(0).featuresDiscoverServices(false)
-                .routing(routing -> routing.addFeature(new McpEnumInputsServer__McpServer()));
     }
 
     private static JsonArray toolsForDeploymentSchema(String declaredSchema) {
-        var server = deploymentServer(declaredSchema).build().start();
+        return listDeploymentTools(deploymentServer(declaredSchema));
+    }
+
+    private static JsonArray listDeploymentTools(WebServerConfig.Builder builder) {
+        var server = builder.build().start();
         try {
             var client = JsonRpcClient.create(config -> config.baseUri("http://localhost:" + server.port() + "/enum-inputs"));
             try (var response = client.rpcMethod("tools/list").rpcId(1).submit()) {
