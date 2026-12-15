@@ -229,9 +229,10 @@ The generated property schema uses `anyOf` to accept either the wrapped type or 
 items use their own value schemas. Optional integer arguments and list items must fit the declared
 Java integer type. A `Float` input must round to a finite float. A `Double` input must lie between
 `-Double.MAX_VALUE` and `Double.MAX_VALUE`, inclusive.
-For these built-in types, a value of the wrong JSON type or outside the declared range returns a tool error
-before the handler runs. The same checks apply to collection items. Properties inside custom entities follow
-their Helidon JSON Binding converters.
+For these built-in types, the adapter reads the arguments once using `McpParameters.as(JsonObject.class)`.
+A value of the wrong JSON type or outside the declared range returns a tool error before the handler runs.
+The same checks apply to collection items. If the application registers a custom `JsonObject` converter,
+validation uses the JSON values it returns. Custom entities use their own Helidon JSON Binding converters.
 
 A parameter is omitted from `inputSchema.required` unless it has
 `@Mcp.Required`. With `@Mcp.Required Optional<T>`, the advertised schema requires the property to be

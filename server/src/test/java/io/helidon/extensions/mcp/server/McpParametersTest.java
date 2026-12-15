@@ -50,6 +50,17 @@ class McpParametersTest {
     }
 
     @Test
+    void containsIncludesExplicitNullProperties() {
+        var parameters = McpParameters.create(JsonParser.create("{\"present\":false,\"unset\":null}").readJsonObject());
+
+        assertThat(parameters.contains("present"), is(true));
+        assertThat(parameters.contains("unset"), is(true));
+        assertThat(parameters.contains("missing"), is(false));
+        assertThat(parameters.get("present").contains("anything"), is(false));
+        assertThrows(NullPointerException.class, () -> parameters.contains(null));
+    }
+
+    @Test
     void createsFromMap() {
         Map<String, Object> values = new HashMap<>();
         values.put("name", "metadata");

@@ -16,11 +16,7 @@
 
 package io.helidon.extensions.mcp.server;
 
-import java.lang.reflect.ParameterizedType;
-import java.lang.reflect.Type;
-import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,14 +26,12 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-import io.helidon.common.Api;
 import io.helidon.common.GenericType;
 import io.helidon.common.mapper.MapperException;
 import io.helidon.common.mapper.Mappers;
 import io.helidon.common.mapper.OptionalValue;
 import io.helidon.json.JsonArray;
 import io.helidon.json.JsonBoolean;
-import io.helidon.json.JsonException;
 import io.helidon.json.JsonNull;
 import io.helidon.json.JsonNumber;
 import io.helidon.json.JsonObject;
@@ -51,7 +45,6 @@ import io.helidon.jsonrpc.core.JsonRpcParams;
  * elicitation content.
  */
 public final class McpParameters {
-    private static final BigDecimal MAX_DOUBLE = new BigDecimal(Double.MAX_VALUE);
     private static final Mappers MAPPERS = Mappers.create();
     private static final EmptyValue EMPTY_VALUE = new EmptyValue();
     private static final McpParameters EMPTY = new McpParameters(JsonNull.instance(), "null");
@@ -97,7 +90,7 @@ public final class McpParameters {
      * @param key property name
      * @return whether this node is an object containing the property
      */
-    public boolean containsKey(String key) {
+    public boolean contains(String key) {
         Objects.requireNonNull(key, "key is null");
         return value instanceof JsonObject object && object.containsKey(key);
     }
@@ -363,34 +356,6 @@ public final class McpParameters {
     }
 
     /**
-     * Bind an optional declarative tool argument using its JSON value type.
-     *
-     * @param type declared value type
-     * @param <T> value type
-     * @return the bound value, or empty for a missing or null argument
-     * @throws IllegalArgumentException if the value cannot be bound to the declared type
-     */
-    @Api.Internal
-    public <T> Optional<T> asToolArgument(Class<T> type) {
-        Objects.requireNonNull(type, "type is null");
-        return isEmpty() ? Optional.empty() : Optional.of(type.cast(bindToolValue(type)));
-    }
-
-    /**
-     * Bind an optional declarative tool argument with a parameterized value type.
-     *
-     * @param type declared value type
-     * @param <T> value type
-     * @return the bound value, or empty for a missing or null argument
-     * @throws IllegalArgumentException if the value cannot be bound to the declared type
-     */
-    @Api.Internal
-    public <T> Optional<T> asToolArgument(GenericType<T> type) {
-        Objects.requireNonNull(type, "type is null");
-        return isEmpty() ? Optional.empty() : Optional.of(type.cast(bindToolValue(type.type())));
-    }
-
-    /**
      * Get optional value of the parameter as the mapping class using Helidon JSON binding.
      * Custom types must have a Helidon JSON converter, for example by annotating
      * the type with {@link Json.Entity} and enabling Helidon JSON code generation.
@@ -440,63 +405,9 @@ public final class McpParameters {
                 : Optional.empty();
     }
 
-    private static Object toolValue(JsonValue value, Type type) {
-        if (type instanceof Class<?> valueClass) {
-            return toolValue(value, valueClass);
-        }
-        if (type instanceof ParameterizedType listType
-                && (listType.getRawType() == List.class || listType.getRawType() == Collection.class)) {
-            JsonArray array = value.asArray();
-            Type itemType = listType.getActualTypeArguments()[0];
-            List<Object> items = new ArrayList<>(array.size());
-            for (JsonValue item : array.values()) {
-                if (item instanceof JsonNull) {
-                    throw new JsonException("Tool argument list items must have a value");
-                }
-                items.add(toolValue(item, itemType));
-            }
-            return items;
-        }
-        return McpJsonBinding.deserialize(value, GenericType.create(type));
-    }
-
-    private static Object toolValue(JsonValue value, Class<?> type) {
-        return switch (type.getName()) {
-            case "java.lang.String" -> value.asString().value();
-            case "java.lang.Boolean" -> value.asBoolean().value();
-            case "java.lang.Byte" -> value.asNumber().bigDecimalValue().byteValueExact();
-            case "java.lang.Short" -> value.asNumber().bigDecimalValue().shortValueExact();
-            case "java.lang.Integer" -> value.asNumber().bigDecimalValue().intValueExact();
-            case "java.lang.Long" -> value.asNumber().bigDecimalValue().longValueExact();
-            case "java.lang.Float" -> {
-                float result = value.asNumber().floatValue();
-                if (!Float.isFinite(result)) {
-                    throw new JsonException("Tool argument exceeds the finite float range");
-                }
-                yield result;
-            }
-            case "java.lang.Double" -> {
-                BigDecimal decimal = value.asNumber().bigDecimalValue();
-                if (decimal.abs().compareTo(MAX_DOUBLE) > 0) {
-                    throw new JsonException("Tool argument exceeds the finite double range");
-                }
-                yield decimal.doubleValue();
-            }
-            default -> McpJsonBinding.deserialize(value, type);
-        };
-    }
-
     @SuppressWarnings("unchecked")
     private static <T> OptionalValue<T> empty() {
         return (OptionalValue<T>) EMPTY_VALUE;
-    }
-
-    private Object bindToolValue(Type type) {
-        try {
-            return toolValue(value, type);
-        } catch (JsonException | ArithmeticException e) {
-            throw new IllegalArgumentException("Invalid argument '" + key + "' for " + type.getTypeName(), e);
-        }
     }
 
     private static final class EmptyValue implements OptionalValue<Object> {

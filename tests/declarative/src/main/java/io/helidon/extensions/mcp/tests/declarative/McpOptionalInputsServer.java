@@ -48,6 +48,11 @@ class McpOptionalInputsServer {
         return values.map(Object::toString).orElse("missing");
     }
 
+    @Mcp.Tool("Read rows declared as collections")
+    String collectionRows(Optional<List<Collection<Integer>>> rows) {
+        return rows.map(Object::toString).orElse("missing");
+    }
+
     @Mcp.Tool("Read an optional object")
     String object(Optional<Note> note) {
         return note.map(Note::title).orElse("missing");

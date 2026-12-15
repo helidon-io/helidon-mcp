@@ -383,6 +383,15 @@ class McpOptionalInputsTest {
     }
 
     @Test
+    void bindsNestedCollectionShapesWithDeclaredElementTypes() {
+        var input = JsonParser.create("{\"rows\":[[1.2e5],[],[7,7]]}").readJsonObject();
+
+        JsonObject result = call("/optional-inputs", "collectionRows", input);
+
+        assertThat(text(result), is("[[120000], [], [7, 7]]"));
+    }
+
+    @Test
     void generatesSchemaForOptionalCollection() {
         JsonObject expected = JsonParser.create("""
                 {"type":"object","properties":{"values":{"anyOf":[

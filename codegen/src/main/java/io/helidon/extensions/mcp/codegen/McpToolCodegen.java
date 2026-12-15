@@ -25,8 +25,8 @@ import io.helidon.codegen.CodegenContext;
 import io.helidon.codegen.CodegenException;
 import io.helidon.codegen.CodegenLogger;
 import io.helidon.codegen.classmodel.ClassModel;
+import io.helidon.codegen.classmodel.InnerClass;
 import io.helidon.codegen.classmodel.Method;
-import io.helidon.common.Api;
 import io.helidon.common.types.AccessModifier;
 import io.helidon.common.types.Annotation;
 import io.helidon.common.types.Annotations;
@@ -48,6 +48,7 @@ import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isMcpType;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isNumber;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.userVariableName;
 import static io.helidon.extensions.mcp.codegen.McpJsonSchemaCodegen.addSchemaMethodBody;
+import static io.helidon.extensions.mcp.codegen.McpOptionalInputCodegen.optionalValueType;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_DESCRIPTION;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_NAME;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_REQUIRED;
@@ -61,16 +62,22 @@ import static io.helidon.extensions.mcp.codegen.McpTypes.OPTIONAL_STRING;
 import static io.helidon.extensions.mcp.codegen.McpTypes.OPTIONAL_TOOL_ANNOTATIONS;
 
 class McpToolCodegen {
+    private final CodegenContext context;
     private final McpRecorder recorder;
     private final CodegenLogger logger;
 
     McpToolCodegen(McpRecorder recorder, CodegenContext context) {
+        this.context = context;
         this.recorder = recorder;
         this.logger = context.logger();
     }
 
     void generate(ClassModel.Builder classModel, TypeInfo type) {
-        getElementsWithAnnotation(type, MCP_TOOL).forEach(element -> {
+        List<TypedElementInfo> tools = getElementsWithAnnotation(type, MCP_TOOL);
+        if (tools.stream().flatMap(tool -> tool.parameterArguments().stream()).anyMatch(param -> param.typeName().isOptional())) {
+            McpOptionalInputCodegen.registerPackageTypes(context, classModel, type.typeName().packageName());
+        }
+        tools.forEach(element -> {
             TypeName innerToolName = createClassName(element, "__Tool");
             Annotation toolAnnotation = element.annotation(MCP_TOOL);
             String description = toolAnnotation.value().orElse("No description available.");
@@ -83,69 +90,11 @@ class McpToolCodegen {
                     .addMethod(method -> addToolNameMethod(method, element))
                     .addMethod(method -> addToolDescriptionMethod(method, description))
                     .addMethod(method -> addToolSchemaMethod(method, classModel, element))
-                    .addMethod(method -> addToolMethod(method, classModel, element))
+                    .addMethod(method -> addToolMethod(method, clazz, classModel, element))
                     .update(component -> addIcons(component, element))
                     .addMethod(method -> addToolAnnotationsMethod(method, toolAnnotation))
                     .addMethod(method -> addToolOutputSchema(method, element)));
         });
-    }
-
-    private static TypeName optionalValueType(TypedElementInfo parameter) {
-        List<TypeName> typeArguments = parameter.typeName().typeArguments();
-        if (typeArguments.size() != 1) {
-            throw new CodegenException("Optional tool parameter '" + parameter.elementName() + "' must declare a value type",
-                                       parameter.originatingElementValue());
-        }
-        TypeName valueType = typeArguments.getFirst();
-        TypeName itemType = valueType;
-        while (McpJsonSchemaCodegen.isCollection(itemType)) {
-            if (itemType.typeArguments().isEmpty()) {
-                throw new CodegenException("Collection in optional tool parameter '" + parameter.elementName()
-                                                   + "' must declare an item type",
-                                           parameter.originatingElementValue());
-            }
-            itemType = itemType.typeArguments().getFirst();
-        }
-        return valueType;
-    }
-
-    private static void addOptionalParameter(Method.Builder builder, TypedElementInfo parameter, String argumentName) {
-        if (parameter.hasAnnotation(MCP_REQUIRED)) {
-            builder.addContent("if (!request.arguments().containsKey(")
-                    .addContentLiteral(parameter.elementName())
-                    .addContentLine(")) {");
-            addArgumentError(builder, "Missing required argument: " + parameter.elementName());
-        }
-        TypeName valueType = optionalValueType(parameter);
-        builder.addContent(parameter.typeName())
-                .addContentLine(" " + argumentName + ";")
-                .addContentLine("try {")
-                .addContent(argumentName + " = request.arguments().get(")
-                .addContentLiteral(parameter.elementName())
-                .addContent(").asToolArgument(");
-        if (valueType.typeArguments().isEmpty()) {
-            builder.addContent(valueType)
-                    .addContentLine(".class);");
-        } else {
-            builder.addContent("new ")
-                    .addContent(TypeNames.GENERIC_TYPE)
-                    .addContent("<")
-                    .addContent(valueType)
-                    .addContentLine(">() { });");
-        }
-        builder.addContent("}")
-                .addContentLine(" catch (IllegalArgumentException _) {");
-        String message = "Invalid argument '" + parameter.elementName() + "': expected " + valueType.classNameWithTypes();
-        addArgumentError(builder, message);
-    }
-
-    private static void addArgumentError(Method.Builder builder, String message) {
-        builder.addContent("return ")
-                .addContent(MCP_TOOL_RESULT)
-                .addContent(".builder().error(true).addTextContent(")
-                .addContentLiteral(message)
-                .addContentLine(").build();")
-                .addContentLine("}");
     }
 
     private static String numberAccessor(TypeName typeName) {
@@ -249,15 +198,21 @@ class McpToolCodegen {
         }
     }
 
-    private void addToolMethod(Method.Builder builder, ClassModel.Builder classModel, TypedElementInfo element) {
+    private void addToolMethod(Method.Builder builder,
+                               InnerClass.Builder toolClass,
+                               ClassModel.Builder classModel,
+                               TypedElementInfo element) {
         List<String> parameters = new ArrayList<>();
         TypeName returnType = element.signature().type();
 
         builder.name("tool")
                 .addAnnotation(Annotations.OVERRIDE)
-                .addAnnotation(Annotation.create(SuppressWarnings.class, Api.SUPPRESS_INTERNAL))
                 .returnType(returned -> returned.type(MCP_TOOL_RESULT))
                 .addParameter(parameter -> parameter.type(MCP_TOOL_REQUEST).name("request"));
+
+        if (element.parameterArguments().stream().anyMatch(param -> TypeNames.OPTIONAL.equals(param.typeName()))) {
+            McpOptionalInputCodegen.addArguments(builder, element.parameterArguments());
+        }
 
         for (TypedElementInfo param : element.parameterArguments()) {
             if (isMcpType(parameters, param)) {
@@ -270,7 +225,7 @@ class McpToolCodegen {
             String argumentName = userVariableName(param);
             parameters.add(argumentName);
             if (TypeNames.OPTIONAL.equals(param.typeName())) {
-                addOptionalParameter(builder, param, argumentName);
+                McpOptionalInputCodegen.addParameter(builder, classModel, toolClass, param, argumentName, parameters.size());
                 continue;
             }
             if (TypeNames.STRING.equals(param.typeName())) {
