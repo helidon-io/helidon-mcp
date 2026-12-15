@@ -172,8 +172,8 @@ When a tool input uses a declared schema, Helidon resolves its `JsonSchemaProvid
 startup and builds the input schema once for that tool instance. You can use a generated provider or register your own
 under the input type's canonical name. If the registry
 has no matching provider, startup fails with the name of the input type.
-An anonymous provider schema inherits Draft 2020-12 from the enclosing tool schema. For an enum collection item,
-Helidon assigns the anonymous schema a resource ID inside `$defs`, so its local references resolve within the
+An anonymous provider schema inherits Draft 2020-12 from the enclosing tool schema. For an enum scalar or collection
+item, Helidon assigns the anonymous schema a resource ID inside `$defs`, so its local references resolve within the
 provider schema. If an anonymous provider declares another dialect, registration fails with the dialect and input type
 so the provider can supply a compatible schema.
 

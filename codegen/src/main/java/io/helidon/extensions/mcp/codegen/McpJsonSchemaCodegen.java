@@ -194,19 +194,12 @@ class McpJsonSchemaCodegen {
     private void addEnumSchemas(Method.Builder method, List<TypedElementInfo> fields) {
         Set<TypeName> seen = new HashSet<>();
         Set<TypeName> repeated = new HashSet<>();
-        Set<TypeName> items = new HashSet<>();
         for (TypedElementInfo field : fields) {
-            TypeName fieldType = field.typeName();
-            TypeName type = valueType(fieldType);
-            boolean item = fieldType.array() || isCollection(fieldType);
-            if (item) {
-                items.add(type);
-            }
-            boolean alreadySeen = !seen.add(type);
-            if (alreadySeen) {
+            TypeName type = valueType(field.typeName());
+            if (!seen.add(type)) {
                 repeated.add(type);
             }
-            if ((item || alreadySeen) && context.typeInfo(type)
+            if (context.typeInfo(type)
                     .filter(info -> info.kind() == ElementKind.ENUM && info.hasAnnotation(JSON_SCHEMA)).isPresent()) {
                 enumSchemas.computeIfAbsent(type, ignored -> "enum" + enumSchemas.size());
             }
@@ -217,27 +210,23 @@ class McpJsonSchemaCodegen {
 
         // Document-local references let clients keep definitions when translating the tool schema.
         method.addContent("var definitions = ").addContent(JsonObject.class).addContentLine(".builder();");
-        enumSchemas.forEach((type, name) -> addEnumDefinition(method, type, name, items.contains(type), repeated.contains(type)));
+        enumSchemas.forEach((type, name) -> addEnumDefinition(method, type, name, repeated.contains(type)));
     }
 
-    private void addEnumDefinition(Method.Builder method, TypeName type, String name, boolean item, boolean repeated) {
+    private void addEnumDefinition(Method.Builder method, TypeName type, String name, boolean repeated) {
         addProviderSchema(method, type, name);
         method.addContent("if (").addContent(name).addContent(" instanceof ").addContent(JsonObject.class)
                 .addContent(" object");
-        if (!item) {
-            method.addContent(" && object.containsKey(\"$id\")");
-        } else if (!repeated) {
+        if (!repeated) {
             method.addContent(" && !object.containsKey(\"$id\")");
         }
         method.addContentLine(") {");
-        if (item) {
-            if (repeated) {
-                method.addContentLine("if (!object.containsKey(\"$id\")) {");
-            }
-            addAnonymousEnumResource(method, name);
-            if (repeated) {
-                method.addContentLine("}");
-            }
+        if (repeated) {
+            method.addContentLine("if (!object.containsKey(\"$id\")) {");
+        }
+        addAnonymousEnumResource(method, name);
+        if (repeated) {
+            method.addContentLine("}");
         }
         method.addContent("definitions.set(").addContentLiteral(name).addContent(", ").addContent(name).addContentLine(");")
                 .addContent(name).addContent(" = ").addContent(JsonObject.class).addContent(".builder().set(\"$ref\", ")
@@ -258,7 +247,7 @@ class McpJsonSchemaCodegen {
                 .addContent("clauses.add(").addContent(JsonObject.class).addContentLine(".builder().set(\"$ref\", ref).build());")
                 .addContent("resource.unset(\"$ref\").set(\"allOf\", ").addContent(JsonArray.class)
                 .addContentLine(".create(clauses));")
-                .addContentLine("});")
+                .addContent("}").addContentLine(");")
                 .addContent(name).addContentLine(" = resource.build();");
     }
 
@@ -296,7 +285,7 @@ class McpJsonSchemaCodegen {
             return;
         }
         var enumType = context.typeInfo(typeName).filter(type -> type.kind() == ElementKind.ENUM);
-        if (enumType.isEmpty() || enumType.get().hasAnnotation(JSON_SCHEMA)) {
+        if (enumType.isEmpty()) {
             method.addContentLine("{");
             addProviderSchema(method, typeName, "schema");
             appendProviderSchema(method, "schema", arrayItem);
