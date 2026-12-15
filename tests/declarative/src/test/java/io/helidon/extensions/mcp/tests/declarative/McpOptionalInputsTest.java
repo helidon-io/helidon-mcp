@@ -408,6 +408,25 @@ class McpOptionalInputsTest {
     }
 
     @Test
+    void rejectsDistinctSchemasClaimingTheSameId() {
+        try (var response = client("/conflicting-input-schemas").rpcMethod("tools/list").rpcId(1).submit()) {
+            assertThat(response.error().orElseThrow().message(), containsString("urn:helidon:test:conflict"));
+        }
+    }
+
+    @Test
+    void embedsAnonymousEntitySchemasAtBothInputPositions() {
+        var note = schema("object").objectValue("properties").orElseThrow().objectValue("note").orElseThrow()
+                .arrayValue("anyOf").orElseThrow().get(0).orElseThrow().asObject();
+        var item = schema("notes").objectValue("properties").orElseThrow().objectValue("notes").orElseThrow()
+                .arrayValue("anyOf").orElseThrow().get(0).orElseThrow().asObject().objectValue("items").orElseThrow();
+
+        assertAll(() -> assertThat(note.containsKey("$schema"), is(false)),
+                  () -> assertThat(item.containsKey("$schema"), is(false)),
+                  () -> assertThat(item, is(note)));
+    }
+
+    @Test
     void preservesReservedArgumentNames() {
         JsonObject input = JsonParser.create("""
                 {"request":"client request","delegate":"client delegate","argument0":"client argument","requestValue":"value"}
@@ -659,10 +678,23 @@ class McpOptionalInputsTest {
         JsonObject list = properties.objectValue("notes").orElseThrow()
                 .arrayValue("anyOf").orElseThrow().get(0).orElseThrow().asObject();
 
-        assertAll(() -> assertThat(note.objectValue("properties").orElseThrow().objectValue("title").orElseThrow()
+        assertAll(() -> assertThat(note.stringValue("$id").orElseThrow(), is("urn:helidon:test:external-note")),
+                  () -> assertThat(note.objectValue("properties").orElseThrow().objectValue("title").orElseThrow()
                                            .stringValue("type").orElseThrow(), is("string")),
                   () -> assertThat(list.stringValue("type").orElseThrow(), is("array")),
-                  () -> assertThat(list.objectValue("items").orElseThrow(), is(note)));
+                  () -> assertThat(list.objectValue("items").orElseThrow().stringValue("$ref").orElseThrow(),
+                                   is("urn:helidon:test:external-note")));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "{\"notes\":[{\"title\":\"note\"}]} | true",
+            "{\"notes\":[42]} | false"
+    })
+    void validatesRepeatedEmbeddedEntitySchema(String arguments, boolean valid) {
+        var validation = validate("externalNotes", arguments);
+
+        assertThat(validation.errorMessage(), validation.valid(), is(valid));
     }
 
     @Test

@@ -221,6 +221,10 @@ Array elements keep their order and may repeat. Custom types require `@Json.Enti
 `@JsonSchema.Schema`, and the corresponding Helidon annotation processors. Declare the wrapped type
 explicitly; raw `Optional` is not supported.
 
+An anonymous entity schema inherits the tool's JSON Schema 2020-12 dialect. Give a custom schema an
+absolute `$id` when its references need to resolve from the entity root or when it declares another dialect.
+Within one tool, schemas sharing an identifier must describe the same resource.
+
 The generated property schema uses `anyOf` to accept either the wrapped type or JSON `null`. List
 items use their own value schemas. Optional integer arguments and list items must fit the declared
 Java integer type. A `Float` input must round to a finite float. A `Double` input must lie between

@@ -82,7 +82,7 @@ class McpToolCodegen {
                     .accessModifier(AccessModifier.PRIVATE)
                     .addMethod(method -> addToolNameMethod(method, element))
                     .addMethod(method -> addToolDescriptionMethod(method, description))
-                    .addMethod(method -> addToolSchemaMethod(method, element))
+                    .addMethod(method -> addToolSchemaMethod(method, classModel, element))
                     .addMethod(method -> addToolMethod(method, classModel, element))
                     .update(component -> addIcons(component, element))
                     .addMethod(method -> addToolAnnotationsMethod(method, toolAnnotation))
@@ -206,7 +206,7 @@ class McpToolCodegen {
                 .addContentLine(");");
     }
 
-    private void addToolSchemaMethod(Method.Builder builder, TypedElementInfo element) {
+    private void addToolSchemaMethod(Method.Builder builder, ClassModel.Builder classModel, TypedElementInfo element) {
         Method.Builder method = builder.name("schema")
                 .returnType(TypeNames.STRING)
                 .addAnnotation(Annotations.OVERRIDE);
@@ -243,7 +243,7 @@ class McpToolCodegen {
         }
 
         if (!fields.isEmpty()) {
-            addSchemaMethodBody(method, fields, required, nullable);
+            addSchemaMethodBody(method, classModel, fields, required, nullable);
         } else {
             method.addContentLine("return \"\";");
         }
