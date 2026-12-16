@@ -104,7 +104,8 @@ class McpResourceCodegenTest {
                 .build();
         var generator = new McpResourceCodegen(new McpRecorder());
 
-        var error = assertThrows(CodegenException.class, () -> generator.generate(ClassModel.builder(), server));
+        var error = assertThrows(CodegenException.class,
+                                 () -> generator.generate(ClassModel.builder(), server, "delegate"));
 
         assertAll(
                 () -> assertThat(error.getMessage(), is(message)),
