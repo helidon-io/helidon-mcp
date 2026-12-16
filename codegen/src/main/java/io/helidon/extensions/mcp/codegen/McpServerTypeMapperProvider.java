@@ -31,10 +31,11 @@ import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_REGISTER;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_REGISTRATIONS;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_SERVER;
 import static io.helidon.extensions.mcp.codegen.McpTypes.SCOPE_ANNOTATION;
+import static io.helidon.extensions.mcp.codegen.McpTypes.SERVICE_PER_LOOKUP;
 import static io.helidon.extensions.mcp.codegen.McpTypes.SERVICE_SINGLETON;
 
 /**
- * Type mapper provider for classes declaring an MCP server or registration.
+ * Type mapper provider for MCP servers and handlers.
  */
 public final class McpServerTypeMapperProvider implements TypeMapperProvider {
     private static final Set<TypeName> ANNOTATIONS = Set.of(MCP_SERVER, MCP_REGISTER, MCP_REGISTRATIONS);
@@ -50,38 +51,47 @@ public final class McpServerTypeMapperProvider implements TypeMapperProvider {
     }
 
     /**
-     * Type mapper that adds a service scope annotation if not present.
+     * Maps generic handler services to their raw class and supplies the default scope for MCP registrations.
      */
     static class McpServerTypeMapper implements TypeMapper {
-        private static final Annotation SERVICE_SINGLETON_ANNOTATION = Annotation.builder()
-                .typeName(SERVICE_SINGLETON)
-                .addMetaAnnotation(Annotation.create(SCOPE_ANNOTATION))
-                .build();
-
         @Override
         public boolean supportsType(TypeInfo typeInfo) {
-            return typeInfo.kind() == ElementKind.CLASS && ANNOTATIONS.stream().anyMatch(typeInfo::hasAnnotation);
+            if (typeInfo.kind() != ElementKind.CLASS) {
+                return false;
+            }
+            if (ANNOTATIONS.stream().anyMatch(typeInfo::hasAnnotation)) {
+                return true;
+            }
+            // A server can name a handler service that has no @Mcp.Register of its own.
+            return !typeInfo.typeName().typeArguments().isEmpty()
+                    && hasScopeAnnotation(typeInfo)
+                    && McpCodegen.hasComponents(typeInfo);
         }
 
         @Override
         public Optional<TypeInfo> map(CodegenContext context, TypeInfo typeInfo) {
-            if (hasNoScopeAnnotation(typeInfo)) {
-                context.logger().log(System.Logger.Level.DEBUG, "Class " + typeInfo.declaredType().className()
-                        + " has no scope annotation. Making it a singleton.");
-                return Optional.of(TypeInfo.builder(typeInfo)
-                                           .addAnnotation(SERVICE_SINGLETON_ANNOTATION)
-                                           // The service descriptor generator reads meta-annotations from this index.
-                                           .addReferencedTypeNamesToAnnotations(SERVICE_SINGLETON,
-                                                                                SERVICE_SINGLETON_ANNOTATION.metaAnnotations())
-                                           .build());
+            var builder = TypeInfo.builder(typeInfo);
+            // The service descriptor's static INSTANCE cannot refer to the handler's type parameters.
+            if (!typeInfo.typeName().typeArguments().isEmpty() && !typeInfo.hasAnnotation(MCP_SERVER)) {
+                builder.typeName(typeInfo.rawType());
             }
-            return Optional.of(typeInfo);
+            if (!hasScopeAnnotation(typeInfo)) {
+                TypeName scope = typeInfo.hasAnnotation(MCP_SERVER) ? SERVICE_PER_LOOKUP : SERVICE_SINGLETON;
+                Annotation annotation = Annotation.builder()
+                        .typeName(scope)
+                        .addMetaAnnotation(Annotation.create(SCOPE_ANNOTATION))
+                        .build();
+                builder.addAnnotation(annotation)
+                        // The service descriptor generator reads meta-annotations from this index.
+                        .addReferencedTypeNamesToAnnotations(scope, annotation.metaAnnotations());
+            }
+            return Optional.of(builder.build());
         }
 
-        private boolean hasNoScopeAnnotation(TypeInfo typeInfo) {
+        private boolean hasScopeAnnotation(TypeInfo typeInfo) {
             return typeInfo.annotations()
                     .stream()
-                    .noneMatch(it -> it.hasMetaAnnotation(SCOPE_ANNOTATION));
+                    .anyMatch(it -> it.hasMetaAnnotation(SCOPE_ANNOTATION));
         }
     }
 }

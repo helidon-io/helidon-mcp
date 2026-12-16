@@ -16,7 +16,9 @@
 package io.helidon.extensions.mcp.codegen;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -32,8 +34,8 @@ class McpRecorder {
     private final List<TypeName> prompts;
     private final List<TypeName> resources;
     private final List<TypeName> completions;
-    private final List<TypeName> subscribers;
-    private final List<TypeName> unsubscribers;
+    private final Map<String, TypeName> subscribers = new LinkedHashMap<>();
+    private final Map<String, TypeName> unsubscribers = new LinkedHashMap<>();
     private final Map<String, TypeName> toolOwners = new HashMap<>();
     private final Map<String, TypeName> promptOwners = new HashMap<>();
     private final Map<String, TypeName> resourceOwners = new HashMap<>();
@@ -44,36 +46,40 @@ class McpRecorder {
         prompts = new ArrayList<>();
         resources = new ArrayList<>();
         completions = new ArrayList<>();
-        subscribers = new ArrayList<>();
-        unsubscribers = new ArrayList<>();
     }
 
     void tool(String name, TypeName type, TypeName owner, TypedElementInfo method) {
-        checkOwner(toolOwners, name, owner, method, "tool name");
+        checkUnique(toolOwners, name, owner, method, "tool name");
         tools.add(type);
     }
 
     void prompt(String name, TypeName type, TypeName owner, TypedElementInfo method) {
-        checkOwner(promptOwners, name, owner, method, "prompt name");
+        checkUnique(promptOwners, name, owner, method, "prompt name");
         prompts.add(type);
     }
 
     void resource(String uri, TypeName type, TypeName owner, TypedElementInfo method) {
-        checkOwner(resourceOwners, uri, owner, method, "resource URI");
+        checkUnique(resourceOwners, uri, owner, method, "resource URI");
         resources.add(type);
     }
 
     void completion(String referenceType, String reference, TypeName type, TypeName owner, TypedElementInfo method) {
-        checkOwner(completionOwners, referenceType + ":" + reference, owner, method, "completion reference");
+        checkUnique(completionOwners, referenceType + ":" + reference, owner, method, "completion reference");
         completions.add(type);
     }
 
-    void subscriber(TypeName type) {
-        subscribers.add(type);
+    void subscriber(String uri, TypeName type, TypedElementInfo method) {
+        if (subscribers.putIfAbsent(uri, type) != null) {
+            throw new CodegenException("Duplicate @Mcp.ResourceSubscriber for URI: " + uri,
+                                       method.originatingElementValue());
+        }
     }
 
-    void unsubscriber(TypeName type) {
-        unsubscribers.add(type);
+    void unsubscriber(String uri, TypeName type, TypedElementInfo method) {
+        if (unsubscribers.putIfAbsent(uri, type) != null) {
+            throw new CodegenException("Duplicate @Mcp.ResourceUnsubscriber for URI: " + uri,
+                                       method.originatingElementValue());
+        }
     }
 
     List<TypeName> tools() {
@@ -92,12 +98,12 @@ class McpRecorder {
         return completions;
     }
 
-    List<TypeName> subscribers() {
-        return subscribers;
+    Collection<TypeName> subscribers() {
+        return subscribers.values();
     }
 
-    List<TypeName> unsubscribers() {
-        return unsubscribers;
+    Collection<TypeName> unsubscribers() {
+        return unsubscribers.values();
     }
 
     void clear() {
@@ -113,15 +119,16 @@ class McpRecorder {
         completionOwners.clear();
     }
 
-    private static void checkOwner(Map<String, TypeName> owners,
-                                   String key,
-                                   TypeName owner,
-                                   TypedElementInfo method,
-                                   String kind) {
+    private static void checkUnique(Map<String, TypeName> owners,
+                                    String key,
+                                    TypeName owner,
+                                    TypedElementInfo method,
+                                    String kind) {
         TypeName previous = owners.putIfAbsent(key, owner);
-        if (previous != null && !previous.equals(owner)) {
-            throw new CodegenException("Duplicate MCP " + kind + ": " + key + " in " + previous.fqName()
-                                               + " and " + owner.fqName(), method.originatingElementValue());
+        if (previous != null) {
+            String location = previous.equals(owner) ? owner.fqName() : previous.fqName() + " and " + owner.fqName();
+            throw new CodegenException("Duplicate MCP " + kind + ": " + key + " in " + location,
+                                       method.originatingElementValue());
         }
     }
 }

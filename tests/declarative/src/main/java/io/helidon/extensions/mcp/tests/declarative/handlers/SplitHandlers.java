@@ -20,7 +20,7 @@ import java.util.List;
 import io.helidon.common.media.type.MediaTypes;
 import io.helidon.extensions.mcp.server.Mcp;
 import io.helidon.extensions.mcp.server.McpCompletionType;
-import io.helidon.extensions.mcp.tests.declarative.McpSplitServer;
+import io.helidon.extensions.mcp.tests.declarative.McpPackageRegistrationServer;
 import io.helidon.json.binding.Json;
 import io.helidon.json.schema.JsonSchema;
 import io.helidon.service.registry.Service;
@@ -32,12 +32,18 @@ public final class SplitHandlers {
     private SplitHandlers() {
     }
 
+    @Service.Contract
+    interface Reader<T> {
+        T read();
+    }
+
     /**
      * Tool holder with injected state.
+     *
+     * @param <T> handler type parameter
      */
     @Service.Singleton
-    @Mcp.Register(McpSplitServer.ReverseServer.class)
-    public static class Tools {
+    public static class Tools<T> implements Reader<String> {
         @Service.Inject
         State state;
 
@@ -50,6 +56,11 @@ public final class SplitHandlers {
         @Mcp.Tool("Update the shared state")
         public String update(Entry entry) {
             state.value = entry.value();
+            return read();
+        }
+
+        @Override
+        public String read() {
             return state.value;
         }
     }
@@ -57,11 +68,10 @@ public final class SplitHandlers {
     /**
      * Resource holder with the same injected state.
      */
-    @Mcp.Register(McpSplitServer.class)
-    @Mcp.Register(McpSplitServer.ReverseServer.class)
+    @Service.Singleton
     public static class Resources {
         @Service.Inject
-        State state;
+        Reader<String> reader;
 
         /**
          * Read the shared state.
@@ -72,14 +82,14 @@ public final class SplitHandlers {
                       description = "Shared state",
                       mediaType = MediaTypes.TEXT_PLAIN_VALUE)
         public String value() {
-            return state.value;
+            return reader.read();
         }
     }
 
     /**
      * Prompt and resource-template completion backed by the same state as the tool.
      */
-    @Mcp.Register(McpSplitServer.ReverseServer.class)
+    @Mcp.Register(McpPackageRegistrationServer.class)
     public static class Suggestions {
         @Service.Inject
         State state;

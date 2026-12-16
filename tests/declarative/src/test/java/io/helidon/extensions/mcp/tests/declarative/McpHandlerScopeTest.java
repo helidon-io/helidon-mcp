@@ -17,6 +17,7 @@ package io.helidon.extensions.mcp.tests.declarative;
 
 import java.util.Map;
 
+import io.helidon.extensions.mcp.server.Mcp;
 import io.helidon.service.registry.Lookup;
 import io.helidon.service.registry.Scopes;
 import io.helidon.service.registry.Service;
@@ -33,6 +34,8 @@ import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
@@ -53,6 +56,7 @@ class McpHandlerScopeTest {
                 .addFeature(RequestScopeFeature.create(registry.supply(Scopes.class), true))
                 .routing(routing -> routing
                         .addFeature(registry.get(McpHandlerScopeServer__McpServer.class))
+                        .addFeature(registry.get(McpHandlerScopeServer_Standalone__McpServer.class))
                         .addFeature(registry.get(McpHandlerScopeServer_Second__McpServer.class)))
                 .build()
                 .start();
@@ -66,6 +70,40 @@ class McpHandlerScopeTest {
             }
         } finally {
             manager.shutdown();
+        }
+    }
+
+    @Test
+    void invokesDeclaredRequestOverload() {
+        try (McpSyncClient client = client("/standalone-scope")) {
+            client.initialize();
+            assertThat(callTool(client, "general"), is("general"));
+            assertThat(callTool(client, "specific"), is("specific"));
+        }
+    }
+
+    @Test
+    void independentLookupsDoNotShareEndpointState() {
+        var consumer = registry.get(McpHandlerScopeServer.Consumer.class);
+        assertNotSame(consumer.server, registry.get(McpHandlerScopeServer.Standalone.class));
+        assertNotSame(registry.get(McpHandlerScopeServer.Second.class), registry.get(McpHandlerScopeServer.Second.class));
+        assertThat(consumer.server.increment(), is("1"));
+        try (McpSyncClient client = client("/standalone-scope")) {
+            client.initialize();
+            assertThat(callTool(client, "increment"), is("1"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(classes = {McpHandlerScopeServer.Standalone.class, McpHandlerScopeServer.class})
+    void retainsPerLookupServerStateAcrossToolAndResourceCalls(Class<?> serverType) {
+        var services = registry.lookupServices(Lookup.create(serverType));
+        assertThat(services.getFirst().scope(), is(Service.PerLookup.TYPE));
+        try (McpSyncClient client = client(serverType.getAnnotation(Mcp.Path.class).value())) {
+            client.initialize();
+            assertThat(callTool(client, "increment"), is("1"));
+            var read = client.readResource(new McpSchema.ReadResourceRequest("file://counter"));
+            assertThat(((McpSchema.TextResourceContents) read.contents().getFirst()).text(), is("1"));
         }
     }
 

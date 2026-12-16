@@ -24,7 +24,6 @@ import io.helidon.codegen.CodegenException;
 import io.helidon.codegen.CodegenLogger;
 import io.helidon.codegen.RoundContext;
 import io.helidon.codegen.classmodel.ClassModel;
-import io.helidon.codegen.classmodel.InnerClass;
 import io.helidon.codegen.classmodel.Method;
 import io.helidon.common.types.AccessModifier;
 import io.helidon.common.types.Annotation;
@@ -36,7 +35,6 @@ import io.helidon.common.types.TypeNames;
 import io.helidon.common.types.TypedElementInfo;
 
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.addIcons;
-import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.addToListMethod;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.createClassName;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.getDescription;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.getElementsWithAnnotation;
@@ -89,7 +87,7 @@ class McpToolCodegen {
                     .addMethod(method -> addToolNameMethod(method, name))
                     .addMethod(method -> addToolDescriptionMethod(method, description))
                     .addMethod(method -> addToolSchemaMethod(method, element))
-                    .addMethod(method -> addToolMethod(method, clazz, element, delegate))
+                    .addMethod(method -> addToolMethod(method, element, delegate))
                     .update(component -> addIcons(component, element))
                     .addMethod(method -> addToolAnnotationsMethod(method, toolAnnotation))
                     .addMethod(method -> addToolOutputSchema(method, element)));
@@ -167,10 +165,7 @@ class McpToolCodegen {
         }
     }
 
-    private void addToolMethod(Method.Builder builder,
-                               InnerClass.Builder classModel,
-                               TypedElementInfo element,
-                               String delegate) {
+    private void addToolMethod(Method.Builder builder, TypedElementInfo element, String delegate) {
         List<String> parameters = new ArrayList<>();
         TypeName returnType = element.signature().type();
 
@@ -198,7 +193,8 @@ class McpToolCodegen {
                 continue;
             }
             if (isBoolean(param.typeName())) {
-                builder.addContent("boolean ")
+                builder.addContent(param.typeName())
+                        .addContent(" ")
                         .addContent(argumentName)
                         .addContent(" = request.arguments().get(")
                         .addContentLiteral(param.elementName())
@@ -206,7 +202,8 @@ class McpToolCodegen {
                 continue;
             }
             if (isNumber(param.typeName())) {
-                builder.addContent("var ")
+                builder.addContent(param.typeName())
+                        .addContent(" ")
                         .addContent(argumentName)
                         .addContent(" = request.arguments().get(")
                         .addContentLiteral(param.elementName())
@@ -217,12 +214,13 @@ class McpToolCodegen {
             }
             if (isList(param.typeName())) {
                 TypeName typeArg = param.typeName().typeArguments().getFirst();
-                addToListMethod(classModel, typeArg);
                 builder.addContent("var ")
                         .addContent(argumentName)
-                        .addContent(" = toList(request.arguments().get(")
+                        .addContent(" = request.arguments().get(")
                         .addContentLiteral(param.elementName())
-                        .addContentLine(").asList().orElse(null));");
+                        .addContent(").asList(")
+                        .addContent(typeArg)
+                        .addContentLine(".class).get();");
                 continue;
             }
             builder.addContent("var ")
@@ -242,7 +240,7 @@ class McpToolCodegen {
                     .increaseContentPadding()
                     .addContent(".addTextContent(")
                     .addContent(delegate)
-                    .addContent(".get().")
+                    .addContent(".")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)
@@ -253,7 +251,7 @@ class McpToolCodegen {
         if (returnType.equals(MCP_TOOL_RESULT)) {
             builder.addContent("return ")
                     .addContent(delegate)
-                    .addContent(".get().")
+                    .addContent(".")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)

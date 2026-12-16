@@ -77,14 +77,22 @@ class CalendarResources {
 }
 ```
 
-Helidon resolves handlers when their methods are invoked, using the service registry that created the endpoint. A class declaring
+An unscoped `@Mcp.Server` defaults to `@Service.PerLookup`, with or without registrations.
+The endpoint resolves its server instance once and reuses it across calls. Independent registry lookups get separate instances.
+Helidon resolves registered handlers when their methods are invoked, using the same service registry. A handler declaring
 `@Mcp.Register` defaults to a singleton unless it has an explicit scope. A class only named by the server
 (like `CalendarTools`) must be a Helidon service, for example by declaring `@Service.Singleton`.
 For `@Service.PerRequest` handlers, enable WebServer request scope (`server.features.request-scope.enabled: true`).
 A registered handler must declare at least one tool, resource, prompt, or completion. Compile handlers and their server
 in the same annotation processing round; precompiled types or types generated in a different round cannot be registered this way.
-Use public classes and methods when registering across packages. Different classes on the same server must not declare the
-same tool name, resource URI, prompt name, or completion reference of the same type (prompt or resource).
+For a generic handler such as `Tools<T>`, register `Tools.class` and use concrete types in MCP method signatures.
+A handler can implement a concrete service contract such as `Reader<String>`. Registration does not create
+separate services for parameterized handler types such as `Tools<String>`.
+Use public classes and methods when registering across packages.
+
+On each server, tool names, prompt names, and resource URIs must be unique within their respective categories.
+Completion references must be unique within each reference type (prompt or resource). These rules apply even to
+methods in the same class. Use distinct `@Mcp.Name` values for overloaded tools or prompts.
 
 #### Configuration
 
@@ -269,6 +277,16 @@ annotation. The complete documentation is available on [Helidon documentation](h
 POJO tool inputs and classes referenced by `@Mcp.ToolOutputSchema` require a generated schema provider and its service
 descriptor for the exact type. Add `@JsonSchema.Schema` and enable Helidon's JSON Schema and service registry code generation
 when compiling that type, including when the type is supplied by a dependency.
+When shading or repackaging dependencies, preserve the registry metadata under `META-INF/helidon/` so Helidon
+can discover the schema providers at runtime.
+
+For a named Java module (JPMS), the generated tool adapter references `JsonSchemaProvider` directly, even when the
+schema class comes from a dependency. Add this directive to the application's `module-info.java` unless the application
+already reads `io.helidon.json.schema` through a transitive dependency:
+
+```java
+requires io.helidon.json.schema;
+```
 
 #### Tool Result
 
@@ -451,8 +469,12 @@ be executed on the server to handle those events (for example, a subscription ma
 start a thread to monitor database updates and stop it when the unsubscription
 arrives).
 
-The following example shows our resource example together with a server-side
-subscriber and unsubscriber:
+Declare `@Mcp.ResourceSubscriber` and `@Mcp.ResourceUnsubscriber` on the server or on a handler linked with
+`@Mcp.Register`. The callback URI identifies the resource, which can be declared in another class on the same endpoint.
+Each URI can have at most one subscriber and one unsubscriber per endpoint. A handler that declares callbacks must
+also declare at least one tool, resource, prompt, or completion.
+
+The following example keeps both callbacks with their resource:
 
 ```java
 @Mcp.Server

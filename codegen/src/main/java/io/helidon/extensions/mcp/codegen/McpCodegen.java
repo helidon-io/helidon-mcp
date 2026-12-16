@@ -125,10 +125,7 @@ final class McpCodegen implements CodegenExtension {
                                                        + type.typeName().fqName() + " and " + target.fqName(),
                                                type.originatingElementValue());
                 }
-                if (handler.elementInfo().stream().noneMatch(method -> method.hasAnnotation(MCP_TOOL)
-                        || method.hasAnnotation(MCP_RESOURCE)
-                        || method.hasAnnotation(MCP_PROMPT)
-                        || method.hasAnnotation(MCP_COMPLETION))) {
+                if (!hasComponents(handler)) {
                     throw new CodegenException("MCP handler " + handler.typeName().fqName()
                                                        + " must declare at least one tool, resource, prompt, or completion.",
                                                type.originatingElementValue());
@@ -140,6 +137,13 @@ final class McpCodegen implements CodegenExtension {
             }
         }
         return handlers;
+    }
+
+    static boolean hasComponents(TypeInfo type) {
+        return type.elementInfo().stream().anyMatch(method -> method.hasAnnotation(MCP_TOOL)
+                || method.hasAnnotation(MCP_RESOURCE)
+                || method.hasAnnotation(MCP_PROMPT)
+                || method.hasAnnotation(MCP_COMPLETION));
     }
 
     private static CodegenException registrationRoundError(TypeInfo declaringType, String target) {
@@ -175,25 +179,26 @@ final class McpCodegen implements CodegenExtension {
                 .isFinal(true)
                 .type(SERVICE_REGISTRY)
                 .name("registry"));
+        serverClassModel.addField(field -> field.accessModifier(AccessModifier.PRIVATE)
+                .isFinal(true)
+                .type(mcpServerType)
+                .name("delegate"));
         var constructor = Constructor.builder()
                 .accessModifier(AccessModifier.PACKAGE_PRIVATE)
                 .addAnnotation(Annotation.create(SERVICE_ANNOTATION_INJECT))
                 .addParameter(parameter -> parameter.type(SERVICE_REGISTRY).name("registry"))
-                .addContentLine("this.registry = registry;");
-        addDelegate(serverClassModel, constructor, mcpServerType, "delegate");
-        toolCodegen.generate(serverClassModel, type, "delegate");
-        promptCodegen.generate(serverClassModel, type, "delegate");
-        resourceCodegen.generate(serverClassModel, type);
-        completionCodegen.generate(serverClassModel, type, "delegate");
+                .addContentLine("this.registry = registry;")
+                .addContent("this.delegate = registry.get(")
+                .addContent(mcpServerType)
+                .addContentLine(".class);");
+
+        generateComponents(serverClassModel, type, "delegate");
 
         int index = 0;
         for (TypeInfo handlerInfo : handlers) {
-            String delegate = "handler" + index++;
-            addDelegate(serverClassModel, constructor, handlerInfo.typeName(), delegate);
-            toolCodegen.generate(serverClassModel, handlerInfo, delegate);
-            promptCodegen.generate(serverClassModel, handlerInfo, delegate);
-            resourceCodegen.generateResources(serverClassModel, handlerInfo, delegate);
-            completionCodegen.generate(serverClassModel, handlerInfo, delegate);
+            String handler = "handler" + index++;
+            addHandlerSupplier(serverClassModel, constructor, handlerInfo.rawType(), handler);
+            generateComponents(serverClassModel, handlerInfo, handler + ".get()");
         }
 
         serverClassModel.addConstructor(constructor);
@@ -202,7 +207,17 @@ final class McpCodegen implements CodegenExtension {
         recorder.clear();
     }
 
-    private static void addDelegate(ClassModel.Builder model, Constructor.Builder constructor, TypeName type, String name) {
+    private void generateComponents(ClassModel.Builder model, TypeInfo type, String delegate) {
+        toolCodegen.generate(model, type, delegate);
+        promptCodegen.generate(model, type, delegate);
+        resourceCodegen.generate(model, type, delegate);
+        completionCodegen.generate(model, type, delegate);
+    }
+
+    private static void addHandlerSupplier(ClassModel.Builder model,
+                                           Constructor.Builder constructor,
+                                           TypeName type,
+                                           String name) {
         model.addField(field -> field.accessModifier(AccessModifier.PRIVATE)
                 .isFinal(true)
                 .type(TypeName.builder(TypeNames.SUPPLIER).addTypeArgument(type).build())

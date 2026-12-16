@@ -104,7 +104,7 @@ public final class Mcp {
      * On a {@link Server} class, the value identifies a handler class. On a handler class,
      * the value identifies the server that exposes its methods. Both classes must be compiled in the
      * same annotation processing round, and the handler must declare at least one supported component.
-     * The annotated class defaults to a singleton if it has no explicit service scope.
+     * Without an explicit service scope, a server defaults to per-lookup and a self-registering handler to singleton.
      */
     @Target(TYPE)
     @Retention(CLASS)
@@ -442,7 +442,8 @@ public final class Mcp {
     }
 
     /**
-     * Annotation to define a resource subscriber.
+     * Defines a resource subscriber on a {@link Server} or a handler associated with it using {@link Register}.
+     * Each resource URI can have at most one subscriber per server.
      */
     @Target(METHOD)
     @Retention(RUNTIME)
@@ -456,7 +457,8 @@ public final class Mcp {
     }
 
     /**
-     * Annotation to define a resource unsubscriber.
+     * Defines a resource unsubscriber on a {@link Server} or a handler associated with it using {@link Register}.
+     * Each resource URI can have at most one unsubscriber per server.
      */
     @Target(METHOD)
     @Retention(RUNTIME)

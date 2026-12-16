@@ -22,35 +22,20 @@ import io.helidon.extensions.mcp.server.McpPromptResult;
 import io.helidon.extensions.mcp.tests.declarative.handlers.SplitHandlers;
 
 /**
- * Server declaring its handlers explicitly.
+ * Combines package-private handlers with public handlers from another package.
  */
-@Mcp.Server("split-server")
-@Mcp.Path("/split-server")
-@Mcp.Register(McpSplitServer.LocalHandlers.class)
+@Mcp.Server("package-registration")
+@Mcp.Path("/package-registration")
 @Mcp.Register(SplitHandlers.Tools.class)
 @Mcp.Register(SplitHandlers.Resources.class)
-@Mcp.Register(SplitHandlers.Suggestions.class)
-public class McpSplitServer {
+public class McpPackageRegistrationServer {
     @Mcp.Tool("Tool declared on the server")
     @Mcp.Name("local-update")
     String update() {
         return "local";
     }
 
-    /**
-     * Server named by the handlers instead.
-     */
-    @Mcp.Server("reverse-server")
-    @Mcp.Path("/reverse-server")
-    public static class ReverseServer {
-        @Mcp.Tool("Tool declared on the server")
-        @Mcp.Name("local-update")
-        String update() {
-            return "reverse";
-        }
-    }
-
-    @Mcp.Register(ReverseServer.class)
+    @Mcp.Register(McpPackageRegistrationServer.class)
     static class LocalHandlers {
         @Mcp.Tool("Echo a note")
         @Mcp.Resource(uri = "file://note/{text}", description = "Note by text", mediaType = "text/plain")

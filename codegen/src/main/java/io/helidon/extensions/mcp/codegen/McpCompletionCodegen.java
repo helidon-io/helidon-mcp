@@ -119,7 +119,7 @@ class McpCompletionCodegen {
             builder.addContent(LIST_STRING)
                     .addContent(" list = ")
                     .addContent(delegate)
-                    .addContent(".get().")
+                    .addContent(".")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)
@@ -132,7 +132,7 @@ class McpCompletionCodegen {
         if (element.typeName().equals(MCP_COMPLETION_RESULT)) {
             builder.addContent("return ")
                     .addContent(delegate)
-                    .addContent(".get().")
+                    .addContent(".")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)

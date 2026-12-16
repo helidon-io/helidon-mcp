@@ -75,7 +75,7 @@ class McpSdkCompletionsServerTest {
             "resource/{path1}", "resource/{path2}", "resource/{path3}",
             "resource/{path4}", "resource/{path5}", "resource/{path6}",
             "resource/{path7}", "resource/{path8}", "resource/{path9}",
-            "resource/{path10}", "resource/{list}"
+            "resource/{path10}", "resource/{path11}", "resource/{list}"
     })
     void testCompletionResource(String name) {
         String argument = name.substring(10, name.length() - 1);

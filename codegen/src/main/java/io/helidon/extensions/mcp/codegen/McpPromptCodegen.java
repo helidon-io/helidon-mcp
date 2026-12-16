@@ -134,7 +134,7 @@ class McpPromptCodegen {
         if (returnType.equals(MCP_PROMPT_RESULT)) {
             builder.addContent("return ")
                     .addContent(delegate)
-                    .addContent(".get().")
+                    .addContent(".")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)
@@ -148,7 +148,7 @@ class McpPromptCodegen {
                     .increaseContentPadding()
                     .addContent(".addTextContent(t -> t.text(")
                     .addContent(delegate)
-                    .addContent(".get().")
+                    .addContent(".")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)

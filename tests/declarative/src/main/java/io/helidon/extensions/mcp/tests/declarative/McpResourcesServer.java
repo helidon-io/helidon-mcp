@@ -96,7 +96,7 @@ class McpResourcesServer {
     }
 
     @Mcp.Resource(
-            uri = "resource5",
+            uri = "resource7",
             mediaType = RESOURCE_MEDIA_TYPE,
             description = """
                     Description code block
@@ -106,7 +106,7 @@ class McpResourcesServer {
     }
 
     @Mcp.Resource(
-            uri = "resource5",
+            uri = "resource8",
             mediaType = RESOURCE_MEDIA_TYPE,
             description = "first line\n"
                     + "second line")

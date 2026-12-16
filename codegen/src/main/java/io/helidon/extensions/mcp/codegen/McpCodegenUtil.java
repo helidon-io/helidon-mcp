@@ -26,12 +26,10 @@ import io.helidon.codegen.classmodel.ContentBuilder;
 import io.helidon.codegen.classmodel.Field;
 import io.helidon.codegen.classmodel.InnerClass;
 import io.helidon.codegen.classmodel.Method;
-import io.helidon.codegen.classmodel.Parameter;
 import io.helidon.common.types.AccessModifier;
 import io.helidon.common.types.Annotated;
 import io.helidon.common.types.Annotation;
 import io.helidon.common.types.Annotations;
-import io.helidon.common.types.ResolvedType;
 import io.helidon.common.types.TypeInfo;
 import io.helidon.common.types.TypeName;
 import io.helidon.common.types.TypeNames;
@@ -161,34 +159,6 @@ class McpCodegenUtil {
     }
 
     /**
-     * Add a new method to the generated class that convert a {@code List<McpParameters>} to
-     * a list of the provided type.
-     *
-     * @param classModel generated class
-     * @param type generic type
-     */
-    static void addToListMethod(InnerClass.Builder classModel, TypeName type) {
-        TypeName typeList = ResolvedType.create(TypeName.builder(LIST)
-                                                        .addTypeArgument(type)
-                                                        .build()).type();
-        TypeName parameterList = ResolvedType.create(TypeName.builder(LIST)
-                                                             .addTypeArgument(MCP_PARAMETERS)
-                                                             .build()).type();
-        Method.Builder method = Method.builder()
-                .name("toList")
-                .isStatic(true)
-                .accessModifier(AccessModifier.PRIVATE)
-                .returnType(typeList)
-                .addParameter(Parameter.builder().name("list").type(parameterList).build())
-                .addContentLine("return list == null ? List.of()")
-                .increaseContentPadding()
-                .addContentLine(": list.stream().map(p -> p.as(" + type + ".class))")
-                .increaseContentPadding()
-                .addContentLine(".map(p -> p.get()).toList();");
-        classModel.addMethod(method.build());
-    }
-
-    /**
      * Returns {@code true} if the provided type is an MCP type and create request getter for that type,
      * otherwise nothing is created and return {@code false}.
      *
@@ -198,7 +168,7 @@ class McpCodegenUtil {
      */
     static boolean isMcpType(List<String> parameters, TypedElementInfo type) {
         if (MCP_REQUEST.equals(type.typeName())) {
-            parameters.add("request");
+            parameters.add("(" + MCP_REQUEST.fqName() + ") request");
             return true;
         }
         if (MCP_FEATURES.equals(type.typeName())) {

@@ -18,11 +18,60 @@ package io.helidon.extensions.mcp.tests.declarative;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import io.helidon.extensions.mcp.server.Mcp;
+import io.helidon.extensions.mcp.server.McpRequest;
+import io.helidon.extensions.mcp.server.McpToolRequest;
 import io.helidon.service.registry.Service;
 
 @Mcp.Server("handler-scope")
 @Mcp.Path("/handler-scope")
+@Service.PerLookup
 class McpHandlerScopeServer {
+    private final AtomicInteger count = new AtomicInteger();
+
+    @Mcp.Tool("Increment the server counter")
+    String increment() {
+        return Integer.toString(count.incrementAndGet());
+    }
+
+    @Mcp.Resource(uri = "file://counter", description = "Server counter", mediaType = "text/plain")
+    String counter() {
+        return Integer.toString(count.get());
+    }
+
+    @Mcp.Server("standalone-scope")
+    @Mcp.Path("/standalone-scope")
+    static class Standalone {
+        private final AtomicInteger count = new AtomicInteger();
+
+        @Mcp.Tool("General request")
+        @Mcp.Name("general")
+        String identify(McpRequest request) {
+            return "general";
+        }
+
+        @Mcp.Tool("Tool request")
+        @Mcp.Name("specific")
+        String identify(McpToolRequest request) {
+            return "specific";
+        }
+
+        @Mcp.Tool("Increment the server counter")
+        String increment() {
+            return Integer.toString(count.incrementAndGet());
+        }
+
+        @Mcp.Resource(uri = "file://counter", description = "Server counter", mediaType = "text/plain")
+        String counter() {
+            return Integer.toString(count.get());
+        }
+    }
+
+    @Service.Singleton
+    static class Consumer {
+        @Service.Inject
+        Standalone server;
+    }
+
     @Mcp.Server("shared-handler")
     @Mcp.Path("/shared-handler")
     static class Second {
