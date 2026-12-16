@@ -62,6 +62,7 @@ class ConfigurationTest {
         assertThat(config.instructions().orElse(""), is("instructions"));
         assertThat(config.subscriptionTimeout(), is(Duration.ofSeconds(1)));
         assertThat(config.stateless(), is(true));
+        assertThat(config.legacyHttpSseTransportEnabled(), is(false));
         assertThat(config.maxSamplingToolIterations(), is(3));
         assertThat(config.maxSessionCount(), is(1));
         assertThat(config.maxRequestsPerSession(), is(1));
@@ -86,6 +87,7 @@ class ConfigurationTest {
         assertThat(config.rootListTimeout(), is(Duration.ofSeconds(5)));
         assertThat(config.subscriptionTimeout(), is(Duration.ofMinutes(2)));
         assertThat(config.stateless(), is(false));
+        assertThat(config.legacyHttpSseTransportEnabled(), is(true));
         assertThat(config.maxSamplingToolIterations(), is(DEFAULT_MAX_TOOL_ITERATIONS));
         assertThat(config.maxSessionCount(), is(1000));
         assertThat(config.maxRequestsPerSession(), is(1000));
