@@ -21,6 +21,7 @@ import io.helidon.extensions.mcp.server.Mcp;
 @Mcp.Server("mcp-stateless-enabled")
 @Mcp.Path("/mcp-stateless-enabled")
 @Mcp.Stateless
+@Mcp.LegacyHttpSseTransportEnabled(false)
 class McpStatelessEnabledServer {
     @Mcp.Tool("Tool on stateless server configured through annotation")
     String tool() {

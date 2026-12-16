@@ -15,6 +15,9 @@
  */
 package io.helidon.extensions.mcp.tests.declarative;
 
+import io.helidon.http.HeaderValues;
+import io.helidon.http.Status;
+import io.helidon.webclient.http1.Http1Client;
 import io.helidon.webclient.jsonrpc.JsonRpcClient;
 import io.helidon.webserver.WebServer;
 import io.helidon.webserver.testing.junit5.ServerTest;
@@ -36,6 +39,15 @@ class McpStatelessAnnotationTest {
         this.statefulClient = JsonRpcClient.create(client -> client.baseUri("http://localhost:"
                                                                                     + server.port()
                                                                                     + "/mcp-stateless-disabled"));
+    }
+
+    @Test
+    void legacyMessageRouteIsDisabled(Http1Client client) {
+        try (var response = client.post("/mcp-stateless-enabled/message")
+                .header(HeaderValues.CONTENT_TYPE_JSON)
+                .submit("{}")) {
+            assertThat(response.status(), is(Status.NOT_FOUND_404));
+        }
     }
 
     @Test

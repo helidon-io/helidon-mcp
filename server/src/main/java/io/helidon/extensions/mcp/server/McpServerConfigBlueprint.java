@@ -102,6 +102,19 @@ interface McpServerConfigBlueprint extends Prototype.Factory<McpServerFeature>, 
     boolean stateless();
 
     /**
+     * Configure legacy HTTP+SSE independently of Streamable HTTP SSE responses (when enabled, apply the same
+     * access rules to the server path and its {@code /message} subpath).
+     * Clients that rely exclusively on the 2024-11-05 transport require this option.
+     *
+     * @return whether the legacy HTTP+SSE transport is enabled
+     */
+    @Option.Configured
+    @Option.DefaultBoolean(true)
+    default boolean legacyHttpSseTransportEnabled() {
+        return true;
+    }
+
+    /**
      * Server tools page size configuration.
      *
      * @return page size

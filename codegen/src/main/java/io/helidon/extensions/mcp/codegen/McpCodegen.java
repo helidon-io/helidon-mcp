@@ -39,6 +39,7 @@ import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.generatedTypeName
 import static io.helidon.extensions.mcp.codegen.McpTypes.HTTP_FEATURE;
 import static io.helidon.extensions.mcp.codegen.McpTypes.HTTP_ROUTING_BUILDER;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_DESCRIPTION;
+import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_LEGACY_HTTP_SSE_TRANSPORT_ENABLED;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_PATH;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_PROMPTS_PAGE_SIZE;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_RESOURCES_PAGE_SIZE;
@@ -170,6 +171,12 @@ final class McpCodegen implements CodegenExtension {
                 .flatMap(Annotation::value)
                 .ifPresent(path -> method.addContent("builder.path(")
                         .addContentLiteral(path)
+                        .addContentLine(");"));
+
+        type.findAnnotation(MCP_LEGACY_HTTP_SSE_TRANSPORT_ENABLED)
+                .flatMap(Annotation::booleanValue)
+                .ifPresent(enabled -> method.addContent("builder.legacyHttpSseTransportEnabled(")
+                        .addContent(Boolean.toString(enabled))
                         .addContentLine(");"));
 
         type.findAnnotation(MCP_STATELESS)
