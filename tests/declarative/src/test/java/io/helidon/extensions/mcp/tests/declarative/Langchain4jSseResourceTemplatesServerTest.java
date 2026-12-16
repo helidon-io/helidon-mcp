@@ -19,8 +19,6 @@ package io.helidon.extensions.mcp.tests.declarative;
 import io.helidon.webserver.WebServer;
 import io.helidon.webserver.testing.junit5.ServerTest;
 
-import dev.langchain4j.mcp.client.DefaultMcpClient;
-import dev.langchain4j.mcp.client.transport.McpTransport;
 import dev.langchain4j.mcp.client.transport.http.HttpMcpTransport;
 
 @ServerTest
@@ -28,13 +26,10 @@ import dev.langchain4j.mcp.client.transport.http.HttpMcpTransport;
 class Langchain4jSseResourceTemplatesServerTest extends AbstractLangchain4jResourceTemplatesServerTest {
 
     Langchain4jSseResourceTemplatesServerTest(WebServer server) {
-        McpTransport transport = new HttpMcpTransport.Builder()
-                .sseUrl("http://localhost:" + server.port() + "/resource/templates")
-                .logRequests(true)
-                .logResponses(true)
-                .build();
-        client = new DefaultMcpClient.Builder()
-                .transport(transport)
-                .build();
+        super(new HttpMcpTransport.Builder()
+                      .sseUrl("http://localhost:" + server.port() + "/resource/templates")
+                      .logRequests(true)
+                      .logResponses(true)
+                      .build());
     }
 }
