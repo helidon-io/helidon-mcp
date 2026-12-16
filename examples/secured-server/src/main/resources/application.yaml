@@ -18,6 +18,7 @@ mcp:
   server:
     path: "secured"
     name: "secured-mcp-server"
+    legacy-http-sse-transport-enabled: false
 
 server:
   port: 8081
@@ -27,7 +28,8 @@ server:
       # protected paths on the web server
       paths:
         - path: "/secured"
-          methods: [ "post", "get" ]
+          authenticate: true
+        - path: "/secured/message"
           authenticate: true
 
 security:

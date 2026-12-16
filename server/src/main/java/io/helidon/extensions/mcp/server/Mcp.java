@@ -86,6 +86,10 @@ public final class Mcp {
      *         Set the path that an MCP server will server request for. Paths are relative, the base URI is served
      *         by Helidon Webserver and can be configured accordingly.
      *     </li>
+     *     <li>
+     *         {@link io.helidon.extensions.mcp.server.Mcp.LegacyHttpSseTransportEnabled} -
+     *         Configure support for the legacy HTTP+SSE transport.
+     *     </li>
      * </ul>
      */
     @Target(TYPE)
@@ -150,6 +154,21 @@ public final class Mcp {
          * @return server website URL
          */
         String value();
+    }
+
+    /**
+     * Configure the legacy HTTP+SSE transport, enabled by default.
+     * Streamable HTTP can still use server-sent events when this transport is disabled.
+     */
+    @Target(TYPE)
+    @Retention(RUNTIME)
+    public @interface LegacyHttpSseTransportEnabled {
+        /**
+         * Whether to accept clients using the 2024-11-05 HTTP+SSE transport.
+         *
+         * @return whether the legacy transport is enabled
+         */
+        boolean value() default true;
     }
 
     /**

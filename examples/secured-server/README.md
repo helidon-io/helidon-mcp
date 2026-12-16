@@ -4,6 +4,10 @@ This guide demonstrates how to secure a Helidon server using the Model Context P
 by Keycloak. Security support was introduced in the MCP specification as of the 
 [2025-03-26 release](https://modelcontextprotocol.io/specification/2025-03-26/basic/authorization).
 
+The example uses Streamable HTTP and requires authentication for every method on `/secured`, including
+`DELETE` for session termination. It disables legacy HTTP+SSE with `mcp.server.legacy-http-sse-transport-enabled: false`.
+If you enable that transport for older clients, keep the authentication rule for `/secured/message` as well.
+
 ## Keycloak Configuration
 
 This example uses Keycloak as a third-party authentication provider. To get started, launch a local Keycloak instance via Docker:

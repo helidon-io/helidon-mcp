@@ -66,6 +66,8 @@ class McpServer {
 - **`@Mcp.Version`**: Establishes the server version.
 - **`@Mcp.WebsiteUrl`**: Sets the optional server website URL.
 - **`@Mcp.Stateless`**: Enables or disables stateless mode for this declarative server.
+- **`@Mcp.LegacyHttpSseTransportEnabled(false)`** disables the [legacy HTTP+SSE transport](mcp.md#legacy-httpsse-transport),
+  which is enabled by default. Streamable HTTP can still use server-sent events in POST responses.
 
 ```java
 @Mcp.Path("/mcp")
