@@ -30,6 +30,7 @@ import io.helidon.security.Security;
 import io.helidon.webclient.http1.Http1Client;
 import io.helidon.webserver.WebServerConfig;
 import io.helidon.webserver.context.ContextFeature;
+import io.helidon.webserver.cors.CorsFeature;
 import io.helidon.webserver.security.SecurityFeature;
 import io.helidon.webserver.testing.junit5.ServerTest;
 import io.helidon.webserver.testing.junit5.SetUpServer;
@@ -37,10 +38,14 @@ import io.helidon.webserver.testing.junit5.SetUpServer;
 import org.junit.jupiter.api.Test;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.anyOf;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.is;
 
 @ServerTest
 class SecuredRoutingTest {
+    private static final String INSPECTOR_ORIGIN = "http://localhost:6274";
     private static final String TEST_CREDENTIAL = "Bearer test-credential";
     private final Http1Client client;
 
@@ -61,6 +66,7 @@ class SecuredRoutingTest {
                 .build();
         builder.featuresDiscoverServices(false)
                 .addFeature(ContextFeature.create())
+                .addFeature(CorsFeature.create(config.get("cors")))
                 .addFeature(SecurityFeature.builder()
                                     .security(security)
                                     .config(config.get("server.features.security"))
@@ -77,8 +83,27 @@ class SecuredRoutingTest {
     }
 
     @Test
-    void postRequiresAuthentication() {
-        try (var response = client.post("/secured").request()) {
+    void postPreflightSucceedsWithoutCredentials() {
+        try (var response = client.options("/secured")
+                .header(HeaderNames.ORIGIN, INSPECTOR_ORIGIN)
+                .header(HeaderNames.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                .header(HeaderNames.ACCESS_CONTROL_REQUEST_HEADERS, "authorization, content-type")
+                .request()) {
+            assertThat(response.status(), is(Status.OK_200));
+            var headers = response.headers();
+            assertThat(headers.get(HeaderNames.ACCESS_CONTROL_ALLOW_ORIGIN).get(), anyOf(is(INSPECTOR_ORIGIN), is("*")));
+            assertThat(headers.get(HeaderNames.ACCESS_CONTROL_ALLOW_METHODS).allValues(true), hasItem("POST"));
+            assertThat(headers.get(HeaderNames.ACCESS_CONTROL_ALLOW_HEADERS).allValues(true),
+                       hasItems("authorization", "content-type"));
+        }
+    }
+
+    @Test
+    void crossOriginPostRequiresAuthentication() {
+        try (var response = client.post("/secured")
+                .header(HeaderNames.ORIGIN, INSPECTOR_ORIGIN)
+                .header(HeaderValues.CONTENT_TYPE_JSON)
+                .submit("{}")) {
             assertThat(response.status(), is(Status.UNAUTHORIZED_401));
         }
     }
@@ -111,6 +136,7 @@ class SecuredRoutingTest {
     @Test
     void authenticatedPostReachesMcp() {
         try (var response = client.post("/secured")
+                .header(HeaderNames.ORIGIN, INSPECTOR_ORIGIN)
                 .header(HeaderNames.AUTHORIZATION, TEST_CREDENTIAL)
                 .header(HeaderValues.CONTENT_TYPE_JSON)
                 .submit("{}")) {

@@ -28,8 +28,10 @@ server:
       # protected paths on the web server
       paths:
         - path: "/secured"
+          methods: [ "GET", "POST", "DELETE" ]
           authenticate: true
         - path: "/secured/message"
+          methods: [ "POST" ]
           authenticate: true
 
 security:
