@@ -63,11 +63,12 @@ class McpJsonSchemaCodegen {
                                     List<TypedElementInfo> fields,
                                     List<String> required,
                                     Set<String> nullable) {
-        method.addContentLine("var builder = new StringBuilder();");
+        method.addContent("var builder = new ").addContent(StringBuilder.class).addContentLine("();");
         if (fields.stream().map(TypedElementInfo::typeName).anyMatch(type -> entityType(type).isPresent())) {
             classModel.addMethod(McpJsonSchemaCodegen::embeddedSchemaMethod);
             method.addContent("var entitiesById = new ").addContent(HashMap.class)
-                    .addContent("<String, ").addContent(JsonObject.class).addContentLine(">();");
+                    .addContent("<").addContent(TypeNames.STRING).addContent(", ").addContent(JsonObject.class)
+                    .addContentLine(">();");
         }
         method.addContentLine("builder.append(\"{\");");
         method.addContentLine("builder.append(\"\\\"type\\\": \\\"object\\\", \\\"properties\\\": {\");");
@@ -184,7 +185,8 @@ class McpJsonSchemaCodegen {
                 .addContentLine("var dialect = entity.stringValue(\"$schema\");")
                 .addContentLine("if (dialect.isPresent() && !dialect.get().equals(\"https://json-schema.org/draft/2020-12/schema\")")
                 .addContentLine("        && !dialect.get().equals(\"https://json-schema.org/draft/2020-12/schema#\")) {")
-                .addContentLine("throw new IllegalStateException(\"An embedded schema with another dialect requires an $id\");")
+                .addContent("throw new ").addContent(IllegalStateException.class)
+                .addContentLine("(\"An embedded schema with another dialect requires an $id\");")
                 .addContentLine("}")
                 .addContent("return ").addContent(JsonObject.class)
                 .addContentLine(".builder().from(entity).unset(\"$schema\").build();")
@@ -194,7 +196,8 @@ class McpJsonSchemaCodegen {
                 .addContentLine("return entity;")
                 .addContentLine("}")
                 .addContentLine("if (!previous.equals(entity)) {")
-                .addContentLine("throw new IllegalStateException(\"Conflicting tool input schemas for \" + id.get());")
+                .addContent("throw new ").addContent(IllegalStateException.class)
+                .addContentLine("(\"Conflicting tool input schemas for \" + id.get());")
                 .addContentLine("}")
                 .addContent("return ").addContent(JsonObject.class)
                 .addContentLine(".builder().set(\"$ref\", id.get()).build();");

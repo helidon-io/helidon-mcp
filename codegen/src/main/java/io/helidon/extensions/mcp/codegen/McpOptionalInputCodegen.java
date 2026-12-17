@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 
-import io.helidon.codegen.CodegenContext;
 import io.helidon.codegen.CodegenException;
 import io.helidon.codegen.classmodel.ClassModel;
 import io.helidon.codegen.classmodel.InnerClass;
@@ -45,18 +44,6 @@ import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_TOOL_RESULT;
  */
 final class McpOptionalInputCodegen {
     private McpOptionalInputCodegen() {
-    }
-
-    static void registerPackageTypes(CodegenContext context, ClassModel.Builder serverClass, String packageName) {
-        // The class model needs to know when an application type shadows an implicitly imported java.lang type.
-        for (Class<?> used : List.of(String.class, Boolean.class, Byte.class, Short.class, Integer.class, Long.class,
-                                     Float.class, Double.class, IllegalArgumentException.class, ArithmeticException.class,
-                                     IllegalStateException.class)) {
-            TypeName local = TypeName.builder().packageName(packageName).className(used.getSimpleName()).build();
-            if (context.typeInfo(local, _ -> false).isPresent()) {
-                serverClass.addImport(local);
-            }
-        }
     }
 
     static void addArguments(Method.Builder method, List<TypedElementInfo> parameters) {
