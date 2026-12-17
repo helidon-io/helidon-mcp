@@ -76,8 +76,14 @@ class McpToolCodegen {
 
     void generate(ClassModel.Builder classModel, TypeInfo type) {
         List<TypedElementInfo> tools = getElementsWithAnnotation(type, MCP_TOOL);
+        if (tools.isEmpty()) {
+            return;
+        }
+        String packageName = type.typeName().packageName();
+        registerPackageTypes(classModel, packageName, String.class, StringBuilder.class, IllegalStateException.class);
         if (tools.stream().flatMap(tool -> tool.parameterArguments().stream()).anyMatch(param -> param.typeName().isOptional())) {
-            McpOptionalInputCodegen.registerPackageTypes(context, classModel, type.typeName().packageName());
+            registerPackageTypes(classModel, packageName, Boolean.class, Byte.class, Short.class, Integer.class, Long.class,
+                                 Float.class, Double.class, IllegalArgumentException.class, ArithmeticException.class);
         }
         tools.forEach(element -> {
             TypeName innerToolName = createClassName(element, "__Tool");
@@ -119,6 +125,16 @@ class McpToolCodegen {
             return TypeNames.BOXED_DOUBLE.className();
         }
         return typeName.className();
+    }
+
+    private void registerPackageTypes(ClassModel.Builder classModel, String packageName, Class<?>... usedTypes) {
+        // The class model needs to know when an application type shadows an implicitly imported java.lang type.
+        for (Class<?> used : usedTypes) {
+            TypeName local = TypeName.builder().packageName(packageName).className(used.getSimpleName()).build();
+            if (context.typeInfo(local, _ -> false).isPresent()) {
+                classModel.addImport(local);
+            }
+        }
     }
 
     private void addToolOutputSchema(Method.Builder builder, TypedElementInfo element) {
