@@ -416,11 +416,24 @@ class McpOptionalInputsTest {
                   () -> assertThat(schema.containsKey("required"), is(false)));
     }
 
-    @Test
-    void rejectsDistinctSchemasClaimingTheSameId() {
-        try (var response = client("/conflicting-input-schemas").rpcMethod("tools/list").rpcId(1).submit()) {
-            assertThat(response.error().orElseThrow().message(), containsString("urn:helidon:test:conflict"));
+    @ParameterizedTest
+    @ValueSource(strings = {"/conflicting-input-schemas", "/fragment-conflict"})
+    void rejectsDistinctSchemasClaimingTheSameId(String path) {
+        try (var response = client(path).rpcMethod("tools/list").rpcId(1).submit()) {
+            assertThat(response.error().orElseThrow().message(),
+                       containsString("Conflicting tool input schemas for urn:helidon:test:conflict"));
         }
+    }
+
+    @Test
+    void referencesEquivalentSchemasWithAndWithoutAnEmptyFragment() {
+        JsonObject properties = schema("equivalentNotes").objectValue("properties").orElseThrow();
+        JsonObject first = properties.objectValue("first").orElseThrow();
+        JsonObject second = properties.objectValue("second").orElseThrow();
+
+        assertAll(() -> assertThat(first.stringValue("$id").orElseThrow(), is("urn:helidon:test:conflict")),
+                  () -> assertThat(first.objectValue("properties").orElseThrow().containsKey("title"), is(true)),
+                  () -> assertThat(second, is(JsonObject.builder().set("$ref", "urn:helidon:test:conflict").build())));
     }
 
     @Test
