@@ -120,6 +120,11 @@ class McpOptionalInputsServer {
                 + String.join(",", notes.orElse(List.of()).stream().map(ExternalNote::title).toList());
     }
 
+    @Mcp.Tool("Read equivalent note schemas with and without an empty fragment")
+    String equivalentNotes(McpFragmentConflictServer.FragmentNote first, McpConflictingSchemasServer.First second) {
+        return first.title() + second.title();
+    }
+
     @Mcp.Tool("Read a title with a quoted description")
     String describedTitle(@Mcp.Description("Use \"auto\" for C:\\notes.\nOtherwise supply a title.") Optional<String> title) {
         return title.orElse("");

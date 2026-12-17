@@ -176,16 +176,22 @@ class McpJsonSchemaCodegen {
                 .addContent("return ").addContent(JsonObject.class)
                 .addContentLine(".builder().from(entity).unset(\"$schema\").build();")
                 .addContentLine("}")
-                .addContentLine("var previous = entitiesById.putIfAbsent(id.get(), entity);")
+                .addContentLine("var schemaId = id.get();")
+                .addContentLine("if (schemaId.endsWith(\"#\")) {")
+                .addContentLine("schemaId = schemaId.substring(0, schemaId.length() - 1);")
+                .addContent("entity = ").addContent(JsonObject.class)
+                .addContentLine(".builder().from(entity).set(\"$id\", schemaId).build();")
+                .addContentLine("}")
+                .addContentLine("var previous = entitiesById.putIfAbsent(schemaId, entity);")
                 .addContentLine("if (previous == null) {")
                 .addContentLine("return entity;")
                 .addContentLine("}")
                 .addContentLine("if (!previous.equals(entity)) {")
                 .addContent("throw new ").addContent(IllegalStateException.class)
-                .addContentLine("(\"Conflicting tool input schemas for \" + id.get());")
+                .addContentLine("(\"Conflicting tool input schemas for \" + schemaId);")
                 .addContentLine("}")
                 .addContent("return ").addContent(JsonObject.class)
-                .addContentLine(".builder().set(\"$ref\", id.get()).build();");
+                .addContentLine(".builder().set(\"$ref\", schemaId).build();");
     }
 
     private static void addTypeSchemaBody(Method.Builder method, TypeName typeName, boolean optionalInput) {
