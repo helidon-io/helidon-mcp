@@ -211,7 +211,7 @@ compiled with the Helidon JSON annotation processor. JSON-B annotations and unre
 
 To add an output schema to the tool, use the `@Mcp.ToolOutputSchema` or `@Mcp.ToolOutputSchemaText` annotations:
 
-- **`@Mcp.ToolOutputSchema`**: Defines the output schema using a class (POJO). Helidon will generate the JSON schema from the class.
+- **`@Mcp.ToolOutputSchema`**: Uses the JSON schema of the specified class.
 - **`@Mcp.ToolOutputSchemaText`**: Defines the output schema using a literal JSON schema string.
 
 ```java
@@ -239,8 +239,10 @@ public record Foo(String bar) {
 
 #### JSON Schema
 
-Use JSON Schema to validate and describe input parameters and their structure. You can define schemas via the `@JsonSchema.Schema`
-annotation. The complete documentation is available on [Helidon documentation](https://helidon.io/docs/v4/se/json/schema).
+Tool parameters and output schemas can use model classes from another package. Annotate each model with
+`@JsonSchema.Schema` and enable [Helidon JSON Schema code generation](https://helidon.io/docs/v4/se/json/schema)
+in the module that defines the model. The server looks up the schema provider by the fully qualified model name
+when it registers the tool. If the provider is missing, server setup fails.
 
 #### Tool Result
 

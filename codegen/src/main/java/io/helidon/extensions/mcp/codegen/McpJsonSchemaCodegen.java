@@ -20,7 +20,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+import io.helidon.codegen.classmodel.InnerClass;
 import io.helidon.codegen.classmodel.Method;
+import io.helidon.common.types.AccessModifier;
 import io.helidon.common.types.TypeName;
 import io.helidon.common.types.TypeNames;
 import io.helidon.common.types.TypedElementInfo;
@@ -29,22 +31,20 @@ import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.getDescription;
 import static io.helidon.extensions.mcp.codegen.McpTypes.SERVICES;
 
 /**
- * For each class annotated with {@code io.helidon.extensions.mcp.server.Mcp.JsonSchema},
- * generate a class with single public static method that returns a JSON
- * schema representation of that class as a string.
+ * Generates MCP tool schemas and resolves model schemas during tool registration.
  */
 class McpJsonSchemaCodegen {
     private static final TypeName GENERATOR = TypeName.create(McpCodegen.class);
     private static final TypeName COLLECTION = TypeName.create(Collection.class);
+    private static final TypeName JSON_SCHEMA_PROVIDER = TypeName.create("io.helidon.json.schema.spi.JsonSchemaProvider");
 
     private McpJsonSchemaCodegen() {
     }
 
-    static void addSchemaMethodBody(Method.Builder method, List<TypedElementInfo> fields) {
-        addSchemaMethodBody(method, fields, List.of());
-    }
-
-    static void addSchemaMethodBody(Method.Builder method, List<TypedElementInfo> fields, List<String> required) {
+    static void addSchemaMethodBody(InnerClass.Builder tool,
+                                    Method.Builder method,
+                                    List<TypedElementInfo> fields,
+                                    List<String> required) {
         method.addContentLine("var builder = new StringBuilder();");
         method.addContentLine("builder.append(\"{\");");
         method.addContentLine("builder.append(\"\\\"type\\\": \\\"object\\\", \\\"properties\\\": {\");");
@@ -52,7 +52,7 @@ class McpJsonSchemaCodegen {
         int n = fields.size();
         for (int i = 0; i < n; i++) {
             TypedElementInfo field = fields.get(i);
-            addPropertySchema(method, field);
+            addPropertySchema(tool, method, field);
             if (i < n - 1) {
                 method.addContentLine("builder.append(\", \");");
             }
@@ -75,7 +75,21 @@ class McpJsonSchemaCodegen {
         method.addContentLine("return builder.toString();");
     }
 
-    private static void addPropertySchema(Method.Builder method, TypedElementInfo element) {
+    static void addSchemaField(InnerClass.Builder tool, String name, TypeName modelType) {
+        // Generated service descriptors use dots for nested types, while Class.getName() uses '$'.
+        tool.addField(field -> field.name(name)
+                .accessModifier(AccessModifier.PRIVATE)
+                .isFinal(true)
+                .type(TypeNames.STRING)
+                .addContent(SERVICES)
+                .addContent(".getNamed(")
+                .addContent(JSON_SCHEMA_PROVIDER)
+                .addContent(".class, ")
+                .addContentLiteral(modelType.fqName())
+                .addContent(").jsonSchema()"));
+    }
+
+    private static void addPropertySchema(InnerClass.Builder tool, Method.Builder method, TypedElementInfo element) {
         TypeName typeName = element.typeName();
         Optional<String> description = getDescription(element);
         if (isPrimitiveJsonSchemaType(typeName)) {
@@ -107,13 +121,13 @@ class McpJsonSchemaCodegen {
             return;
         }
 
+        String schemaField = "inputSchema_" + element.elementName();
+        addSchemaField(tool, schemaField, typeName);
         method.addContent("builder.append(\"\\\"")
                 .addContent(element.elementName())
                 .addContent("\\\": \" + ")
-                .addContent(SERVICES)
-                .addContent(".get(")
-                .addContent(mapElementName(element))
-                .addContentLine(".class).jsonSchema());");
+                .addContent(schemaField)
+                .addContentLine(");");
     }
 
     private static void addDescription(Method.Builder method, String description) {
@@ -132,10 +146,6 @@ class McpJsonSchemaCodegen {
                 || isBoolean(typeName)
                 || isIntegerNumber(typeName)
                 || isRealNumber(typeName);
-    }
-
-    static String mapElementName(TypedElementInfo element) {
-        return element.typeName().className().replace('.', '_') + "__JsonSchema";
     }
 
     static String mapTypeName(TypeName typeName) {
