@@ -52,6 +52,23 @@ class McpServer {
 }
 ```
 
+#### Legacy HTTP+SSE transport
+
+Helidon enables the legacy HTTP+SSE transport by default for clients that use the
+[2024-11-05 MCP transport](https://modelcontextprotocol.io/specification/2024-11-05/basic/transports#http-with-sse).
+If all clients support Streamable HTTP, you can disable the legacy transport with
+`McpServerFeature.builder().legacyHttpSseTransportEnabled(false)` or the following configuration.
+
+```yaml
+mcp:
+  server:
+    legacy-http-sse-transport-enabled: false
+```
+
+Clients that rely exclusively on HTTP+SSE can no longer connect. Streamable HTTP can still use server-sent events
+in POST responses. When legacy HTTP+SSE is enabled, apply the same access rules to the server path and its
+`/message` subpath.
+
 #### Stateless mode
 
 By default, MCP servers run in stateful mode (`stateless = false`). In this mode, clients initialize first and then continue
