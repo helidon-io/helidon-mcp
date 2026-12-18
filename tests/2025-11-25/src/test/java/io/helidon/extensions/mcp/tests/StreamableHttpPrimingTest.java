@@ -55,26 +55,32 @@ class StreamableHttpPrimingTest {
 
     @SetUpRoute
     static void routing(HttpRouting.Builder routing) {
-        routing.addFeature(McpServerFeature.builder()
-                                   .path("/")
-                                   .stateless(true)
-                                   .addTool(tool -> tool.name("progress")
-                                           .description("Send a progress notification")
-                                           .schema("")
-                                           .tool(request -> {
-                                               var progress = request.features().progress();
-                                               progress.total(1);
-                                               progress.send(1);
-                                               return McpToolResult.create("done");
-                                           })));
+        var server = McpServerFeature.builder()
+                .path("/")
+                .stateless(true)
+                .addTool(tool -> tool.name("progress")
+                        .description("Send a progress notification")
+                        .schema("")
+                        .tool(request -> {
+                            var progress = request.features().progress();
+                            progress.total(1);
+                            progress.send(1);
+                            return McpToolResult.create("done");
+                        }))
+                .buildPrototype();
+        routing.addFeature(McpServerFeature.create(server))
+                .addFeature(McpServerFeature.builder()
+                                    .from(server)
+                                    .path("/streamable")
+                                    .legacyHttpSseTransportEnabled(false));
     }
 
     @Test
     void primesEachStreamBeforeProgress() {
         Header sessionId = initialize();
 
-        var first = progressEvents(2, sessionId, VERSION);
-        var second = progressEvents(3, sessionId);
+        var first = progressEvents("/", 2, sessionId, VERSION);
+        var second = progressEvents("/", 3, sessionId);
 
         String firstId = primingId(first);
         String secondId = primingId(second);
@@ -83,14 +89,19 @@ class StreamableHttpPrimingTest {
 
     @Test
     void primesStatelessStreamWithVersionHeader() {
-        var events = progressEvents(1, VERSION);
+        var events = progressEvents("/", 1, VERSION);
 
         primingId(events);
     }
 
     @Test
+    void primesStreamWithLegacyTransportDisabled() {
+        primingId(progressEvents("/streamable", 1, VERSION));
+    }
+
+    @Test
     void rejectsStatelessStreamResumption() {
-        String eventId = primingId(progressEvents(1, VERSION));
+        String eventId = primingId(progressEvents("/", 1, VERSION));
 
         try (var response = client.get()
                 .header(HeaderNames.ACCEPT, "text/event-stream")
@@ -149,12 +160,12 @@ class StreamableHttpPrimingTest {
         return sessionId;
     }
 
-    private List<String> progressEvents(int id, Header... headers) {
+    private List<String> progressEvents(String path, int id, Header... headers) {
         String request = """
                 {"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"progress",
                  "arguments":{},"_meta":{"progressToken":"token"}}}
                 """.formatted(id);
-        var post = client.post()
+        var post = client.post(path)
                 .header(HeaderValues.CONTENT_TYPE_JSON)
                 .header(HeaderNames.ACCEPT, ACCEPT);
         for (Header header : headers) {
