@@ -35,6 +35,7 @@ import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.createClassName;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.getElementsWithAnnotation;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isMcpType;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isResourceTemplate;
+import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.userVariableName;
 import static io.helidon.extensions.mcp.codegen.McpTypes.HELIDON_MEDIA_TYPE;
 import static io.helidon.extensions.mcp.codegen.McpTypes.HELIDON_MEDIA_TYPES;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_NAME;
@@ -183,19 +184,15 @@ class McpResourceCodegen {
             }
             if (isResourceTemplate(uri)) {
                 if (TypeNames.STRING.equals(parameter.typeName())) {
-                    parameters.add(parameter.elementName());
-                    builder.addContent("String encoded_")
-                            .addContent(parameter.elementName())
-                            .addContent(" = request.parameters().get(")
-                            .addContentLiteral(parameter.elementName())
-                            .addContentLine(").asString().orElse(\"\");");
+                    String argumentName = userVariableName(parameter);
+                    parameters.add(argumentName);
                     builder.addContent("String ")
-                            .addContent(parameter.elementName())
+                            .addContent(argumentName)
                             .addContent(" = ")
                             .addContent(URI_PATH)
-                            .addContent(".create(encoded_")
-                            .addContent(parameter.elementName())
-                            .addContentLine(").path();");
+                            .addContent(".create(request.parameters().get(")
+                            .addContentLiteral(parameter.elementName())
+                            .addContentLine(").asString().orElse(\"\")).path();");
                     continue;
                 }
             }
