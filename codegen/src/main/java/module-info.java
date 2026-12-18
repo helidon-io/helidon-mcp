@@ -20,10 +20,15 @@ import io.helidon.extensions.mcp.codegen.McpCodegenProvider;
  * Code generation for Helidon MCP server.
  */
 module io.helidon.extensions.mcp.codegen {
-    requires transitive io.helidon.codegen;
+    requires java.compiler;
+    requires io.helidon.json;
+    requires io.helidon.json.schema;
     requires io.helidon.service.codegen;
+    requires io.helidon.service.registry;
     requires io.helidon.common.types;
     requires io.helidon.codegen.classmodel;
+
+    requires transitive io.helidon.codegen;
 
     exports io.helidon.extensions.mcp.codegen;
 

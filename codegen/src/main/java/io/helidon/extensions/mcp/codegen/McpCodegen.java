@@ -58,6 +58,7 @@ final class McpCodegen implements CodegenExtension {
 
     private final McpRecorder recorder;
     private final CodegenLogger logger;
+    private final McpSchemaProviders schemaProviders;
     private final McpToolCodegen toolCodegen;
     private final McpPromptCodegen promptCodegen;
     private final McpResourceCodegen resourceCodegen;
@@ -66,7 +67,8 @@ final class McpCodegen implements CodegenExtension {
     McpCodegen(CodegenContext context) {
         logger = context.logger();
         recorder = new McpRecorder();
-        toolCodegen = new McpToolCodegen(recorder, context);
+        schemaProviders = new McpSchemaProviders(context);
+        toolCodegen = new McpToolCodegen(recorder, context, schemaProviders);
         promptCodegen = new McpPromptCodegen(recorder);
         resourceCodegen = new McpResourceCodegen(recorder);
         completionCodegen = new McpCompletionCodegen(recorder);
@@ -76,10 +78,16 @@ final class McpCodegen implements CodegenExtension {
     public void process(RoundContext roundContext) {
         logger.log(Level.TRACE, "Processing MCP codegen extension with context "
                 + roundContext.types().stream().map(Object::toString).collect(Collectors.joining()));
+        schemaProviders.collect(roundContext);
         Collection<TypeInfo> types = roundContext.annotatedTypes(MCP_SERVER);
         for (TypeInfo type : types) {
             process(roundContext, type);
         }
+    }
+
+    @Override
+    public void processingOver(RoundContext roundContext) {
+        schemaProviders.verify();
     }
 
     private void process(RoundContext roundCtx, TypeInfo type) {

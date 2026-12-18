@@ -199,6 +199,56 @@ McpToolResult greet(@Mcp.Required String name) {
 `@Mcp.Required` on a framework-injected parameter (such as `McpFeatures` or `McpRequest`) is silently
 ignored and produces a codegen warning.
 
+#### Optional parameters
+
+Declare a tool parameter as `Optional<T>` to distinguish an omitted argument from an explicitly
+supplied value. Omitting a parameter without `@Mcp.Required` produces `Optional.empty()`. An
+explicit JSON `null` also produces `Optional.empty()`. An empty string, zero,
+`false`, or an empty list produces a present optional containing that value.
+
+```java
+import java.util.Optional;
+
+@Mcp.Tool("Update a note")
+String updateNote(@Mcp.Required String id, Optional<String> title) {
+    return title.map(value -> "set title to [" + value + "]").orElse("keep title");
+}
+
+@Mcp.Tool("Search notes")
+String search(Optional<Integer> limit) {
+    return "Search limit: " + limit.orElse(20);
+}
+```
+
+Supported wrapped types include `String`, boxed numeric types, `Boolean`, custom JSON entity types,
+and collections declared as `List<T>` or `Collection<T>`, including `Optional<List<Note>>`.
+Array elements keep their order and may repeat. For custom types, enable the Helidon annotation processors
+for `@Json.Entity` and `@JsonSchema.Schema` to generate the JSON converter and named schema provider.
+You can also supply a `JsonSchemaProvider` service annotated with `@Service.NamedByType(YourEntity.class)`
+in the tool compilation. The compiler checks that the provider is registered. Declare the wrapped type
+explicitly; raw `Optional` is not supported.
+
+An anonymous entity schema inherits the tool's JSON Schema 2020-12 dialect. Give a custom schema an
+absolute `$id` when its references need to resolve from the entity root or when it declares another dialect.
+Within one tool, schemas sharing an identifier must describe the same resource.
+
+The generated property schema uses `anyOf` to accept either the wrapped type or JSON `null`. List
+items use their own value schemas. Optional integer arguments and list items must fit the declared
+Java integer type. A `Float` input must round to a finite float. A `Double` input must lie between
+`-Double.MAX_VALUE` and `Double.MAX_VALUE`, inclusive.
+For these built-in types, the adapter reads the arguments once using `McpParameters.as(JsonObject.class)`.
+A value of the wrong JSON type or outside the declared range returns a tool error before the handler runs.
+The same checks apply to collection items. If the application registers a custom `JsonObject` converter,
+validation uses the JSON values it returns. Custom entities use their own Helidon JSON Binding converters.
+
+A parameter is omitted from `inputSchema.required` unless it has
+`@Mcp.Required`. With `@Mcp.Required Optional<T>`, the advertised schema requires the property to be
+present and allows its value to be `null`. Omitting the property returns a tool error before the
+handler runs. An explicit `null` reaches the handler as `Optional.empty()`.
+
+Existing non-`Optional` parameters retain their current fallbacks. Imperative handlers can obtain
+Java optionals with conversions such as `request.arguments().get("title").asString().asOptional()`.
+
 #### Structured content and output schema
 
 Structured content is returned as a JSON object in the `structuredContent` field of a result. For backwards compatibility,

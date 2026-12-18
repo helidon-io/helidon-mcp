@@ -26,7 +26,6 @@ import io.helidon.common.features.api.HelidonFlavor;
 @Features.Flavor({HelidonFlavor.SE, HelidonFlavor.MP})
 module io.helidon.extensions.mcp.server {
     requires io.helidon.common;
-    requires io.helidon.json;
     requires io.helidon.json.binding;
     requires io.helidon.webserver.sse;
     requires io.helidon.service.registry;
@@ -34,6 +33,8 @@ module io.helidon.extensions.mcp.server {
     requires io.helidon.webserver.jsonrpc;
     requires io.helidon.webserver.cors;
     requires io.helidon.config.metadata;
+
+    requires transitive io.helidon.json;
 
     requires static io.helidon.common.features.api;
 
