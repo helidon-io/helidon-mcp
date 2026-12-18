@@ -22,6 +22,7 @@ import java.util.Optional;
 import io.helidon.codegen.CodegenContext;
 import io.helidon.codegen.CodegenException;
 import io.helidon.codegen.CodegenLogger;
+import io.helidon.codegen.RoundContext;
 import io.helidon.codegen.classmodel.ClassModel;
 import io.helidon.codegen.classmodel.Method;
 import io.helidon.common.types.AccessModifier;
@@ -34,7 +35,6 @@ import io.helidon.common.types.TypeNames;
 import io.helidon.common.types.TypedElementInfo;
 
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.addIcons;
-import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.addToListMethod;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.createClassName;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.getDescription;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.getElementsWithAnnotation;
@@ -44,7 +44,6 @@ import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isList;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isMcpType;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isNumber;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.userVariableName;
-import static io.helidon.extensions.mcp.codegen.McpJsonSchemaCodegen.addSchemaMethodBody;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_DESCRIPTION;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_NAME;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_REQUIRED;
@@ -60,27 +59,35 @@ import static io.helidon.extensions.mcp.codegen.McpTypes.OPTIONAL_TOOL_ANNOTATIO
 class McpToolCodegen {
     private final McpRecorder recorder;
     private final CodegenLogger logger;
+    private final McpJsonSchemaCodegen schemaCodegen = new McpJsonSchemaCodegen();
 
     McpToolCodegen(McpRecorder recorder, CodegenContext context) {
         this.recorder = recorder;
         this.logger = context.logger();
     }
 
-    void generate(ClassModel.Builder classModel, TypeInfo type) {
+    void validateSchemas(RoundContext context) {
+        schemaCodegen.validateSchemas(context);
+    }
+
+    void generate(ClassModel.Builder classModel, TypeInfo type, String delegate) {
         getElementsWithAnnotation(type, MCP_TOOL).forEach(element -> {
-            TypeName innerToolName = createClassName(element, "__Tool");
+            TypeName innerToolName = createClassName(element, "__Tool" + recorder.tools().size());
             Annotation toolAnnotation = element.annotation(MCP_TOOL);
             String description = toolAnnotation.value().orElse("No description available.");
+            String name = element.findAnnotation(MCP_NAME)
+                    .flatMap(Annotation::value)
+                    .orElse(element.elementName());
 
-            recorder.tool(innerToolName);
+            recorder.tool(name, innerToolName, type.typeName(), element);
             classModel.addInnerClass(clazz -> clazz
                     .name(innerToolName.className())
                     .addInterface(MCP_TOOL_INTERFACE)
                     .accessModifier(AccessModifier.PRIVATE)
-                    .addMethod(method -> addToolNameMethod(method, element))
+                    .addMethod(method -> addToolNameMethod(method, name))
                     .addMethod(method -> addToolDescriptionMethod(method, description))
                     .addMethod(method -> addToolSchemaMethod(method, element))
-                    .addMethod(method -> addToolMethod(method, classModel, element))
+                    .addMethod(method -> addToolMethod(method, element, delegate))
                     .update(component -> addIcons(component, element))
                     .addMethod(method -> addToolAnnotationsMethod(method, toolAnnotation))
                     .addMethod(method -> addToolOutputSchema(method, element)));
@@ -106,13 +113,11 @@ class McpToolCodegen {
         }
 
         if (schema.isPresent()) {
-            String outputSchema = schema.flatMap(Annotation::typeValue)
-                    .map(TypeName::classNameWithTypes)
-                    .map(value -> value + "__JsonSchema")
+            TypeName outputSchema = schema.flatMap(Annotation::typeValue)
                     .orElseThrow(() -> new CodegenException("Cannot parse output schema"));
-            builder.addContent("return Optional.of(Services.get(")
-                    .addContent(outputSchema)
-                    .addContent(".class).jsonSchema());");
+            builder.addContent("return Optional.of(");
+            schemaCodegen.addSchemaLookup(builder, outputSchema, element);
+            builder.addContentLine(");");
             return;
         }
 
@@ -154,13 +159,13 @@ class McpToolCodegen {
         }
 
         if (!fields.isEmpty()) {
-            addSchemaMethodBody(method, fields, required);
+            schemaCodegen.addSchemaMethodBody(method, fields, required, element);
         } else {
             method.addContentLine("return \"\";");
         }
     }
 
-    private void addToolMethod(Method.Builder builder, ClassModel.Builder classModel, TypedElementInfo element) {
+    private void addToolMethod(Method.Builder builder, TypedElementInfo element, String delegate) {
         List<String> parameters = new ArrayList<>();
         TypeName returnType = element.signature().type();
 
@@ -188,7 +193,8 @@ class McpToolCodegen {
                 continue;
             }
             if (isBoolean(param.typeName())) {
-                builder.addContent("boolean ")
+                builder.addContent(param.typeName())
+                        .addContent(" ")
                         .addContent(argumentName)
                         .addContent(" = request.arguments().get(")
                         .addContentLiteral(param.elementName())
@@ -196,7 +202,8 @@ class McpToolCodegen {
                 continue;
             }
             if (isNumber(param.typeName())) {
-                builder.addContent("var ")
+                builder.addContent(param.typeName())
+                        .addContent(" ")
                         .addContent(argumentName)
                         .addContent(" = request.arguments().get(")
                         .addContentLiteral(param.elementName())
@@ -207,16 +214,16 @@ class McpToolCodegen {
             }
             if (isList(param.typeName())) {
                 TypeName typeArg = param.typeName().typeArguments().getFirst();
-                addToListMethod(classModel, typeArg);
                 builder.addContent("var ")
                         .addContent(argumentName)
-                        .addContent(" = toList(request.arguments().get(")
+                        .addContent(" = request.arguments().get(")
                         .addContentLiteral(param.elementName())
-                        .addContentLine(").asList().orElse(null));");
+                        .addContent(").asList(")
+                        .addContent(typeArg)
+                        .addContentLine(".class).get();");
                 continue;
             }
-            builder.addContent(param.typeName().classNameWithEnclosingNames())
-                    .addContent(" ")
+            builder.addContent("var ")
                     .addContent(argumentName)
                     .addContent(" = request.arguments().get(")
                     .addContentLiteral(param.elementName())
@@ -231,7 +238,9 @@ class McpToolCodegen {
                     .addContent(MCP_TOOL_RESULT)
                     .addContentLine(".builder()")
                     .increaseContentPadding()
-                    .addContent(".addTextContent(delegate.")
+                    .addContent(".addTextContent(")
+                    .addContent(delegate)
+                    .addContent(".")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)
@@ -240,7 +249,9 @@ class McpToolCodegen {
             return;
         }
         if (returnType.equals(MCP_TOOL_RESULT)) {
-            builder.addContent("return delegate.")
+            builder.addContent("return ")
+                    .addContent(delegate)
+                    .addContent(".")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)
@@ -273,10 +284,7 @@ class McpToolCodegen {
         return typeName.className();
     }
 
-    private void addToolNameMethod(Method.Builder builder, TypedElementInfo element) {
-        String name = element.findAnnotation(MCP_NAME)
-                .flatMap(Annotation::value)
-                .orElse(element.elementName());
+    private void addToolNameMethod(Method.Builder builder, String name) {
         builder.name("name")
                 .addAnnotation(Annotations.OVERRIDE)
                 .returnType(TypeNames.STRING)

@@ -54,29 +54,29 @@ class McpPromptCodegen {
         this.recorder = recorder;
     }
 
-    void generate(ClassModel.Builder classModel, TypeInfo type) {
+    void generate(ClassModel.Builder classModel, TypeInfo type, String delegate) {
         getElementsWithAnnotation(type, MCP_PROMPT).forEach(element -> {
-            TypeName innerTypeName = createClassName(element, "__Prompt");
+            TypeName innerTypeName = createClassName(element, "__Prompt" + recorder.prompts().size());
             Annotation promptAnnotation = element.annotation(MCP_PROMPT);
             String description = promptAnnotation.value().orElse("");
 
-            recorder.prompt(innerTypeName);
+            String name = element.findAnnotation(MCP_NAME)
+                    .flatMap(Annotation::value)
+                    .orElse(element.elementName());
+            recorder.prompt(name, innerTypeName, type.typeName(), element);
             classModel.addInnerClass(clazz -> clazz
                     .name(innerTypeName.className())
                     .addInterface(MCP_PROMPT_INTERFACE)
                     .accessModifier(AccessModifier.PRIVATE)
-                    .addMethod(method -> addPromptNameMethod(method, element))
+                    .addMethod(method -> addPromptNameMethod(method, name))
                     .addMethod(method -> addPromptDescriptionMethod(method, description))
                     .addMethod(method -> addPromptArgumentsMethod(method, element))
                     .update(component -> addIcons(component, element))
-                    .addMethod(method -> addPromptMethod(method, classModel, element)));
+                    .addMethod(method -> addPromptMethod(method, delegate, element)));
         });
     }
 
-    private void addPromptNameMethod(Method.Builder builder, TypedElementInfo element) {
-        String name = element.findAnnotation(MCP_NAME)
-                .flatMap(Annotation::value)
-                .orElse(element.elementName());
+    private void addPromptNameMethod(Method.Builder builder, String name) {
         builder.name("name")
                 .addAnnotation(Annotations.OVERRIDE)
                 .returnType(TypeNames.STRING)
@@ -94,7 +94,7 @@ class McpPromptCodegen {
                 .addContentLine(";");
     }
 
-    private void addPromptMethod(Method.Builder builder, ClassModel.Builder classModel, TypedElementInfo element) {
+    private void addPromptMethod(Method.Builder builder, String delegate, TypedElementInfo element) {
         List<String> parameters = new ArrayList<>();
         TypeName returnType = element.signature().type();
         String role = element.findAnnotation(MCP_ROLE)
@@ -132,7 +132,9 @@ class McpPromptCodegen {
 
         String params = String.join(", ", parameters);
         if (returnType.equals(MCP_PROMPT_RESULT)) {
-            builder.addContent("return delegate.")
+            builder.addContent("return ")
+                    .addContent(delegate)
+                    .addContent(".")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)
@@ -145,7 +147,8 @@ class McpPromptCodegen {
                     .addContentLine(".builder()")
                     .increaseContentPadding()
                     .addContent(".addTextContent(t -> t.text(")
-                    .addContent("delegate.")
+                    .addContent(delegate)
+                    .addContent(".")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)

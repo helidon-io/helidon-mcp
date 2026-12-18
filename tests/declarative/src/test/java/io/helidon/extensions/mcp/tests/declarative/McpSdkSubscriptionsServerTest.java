@@ -23,15 +23,17 @@ import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
 import io.modelcontextprotocol.spec.McpSchema;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.AutoClose;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 
 @ServerTest
 class McpSdkSubscriptionsServerTest {
-    private static McpSyncClient client;
+    @AutoClose
+    private final McpSyncClient client;
 
     McpSdkSubscriptionsServerTest(WebServer server) {
         client = McpClient.sync(HttpClientStreamableHttpTransport.builder("http://localhost:" + server.port())
@@ -41,17 +43,21 @@ class McpSdkSubscriptionsServerTest {
         client.initialize();
     }
 
-    @AfterAll
-    static void closeClient() {
-        client.close();
-    }
+    @ParameterizedTest
+    @ValueSource(strings = {"http://myresource", "file://server-registered", "file://self-registered", "file://split"})
+    void invokesSubscriptionCallbacksOnDeclaringServices(String uri) {
+        var request = new McpSchema.ReadResourceRequest(uri);
+        var initial = client.readResource(request);
+        assertThat(((McpSchema.TextResourceContents) initial.contents().getFirst()).text(),
+                   is(McpSubscribersServer.RESOURCE_CONTENT));
 
-    @Test
-    void testSubscriptions() {
-        client.subscribeResource(new McpSchema.SubscribeRequest("http://myresource"));
-        McpSchema.ReadResourceResult result = client.readResource(
-                new McpSchema.ReadResourceRequest("http://myresource"));
-        assertThat(result.contents().size(), is(1));
-        client.unsubscribeResource(new McpSchema.UnsubscribeRequest("http://myresource"));
+        client.subscribeResource(new McpSchema.SubscribeRequest(uri));
+        var subscribed = client.readResource(request);
+        assertThat(subscribed.contents().size(), is(1));
+        assertThat(((McpSchema.TextResourceContents) subscribed.contents().getFirst()).text(), is("subscribed"));
+
+        client.unsubscribeResource(new McpSchema.UnsubscribeRequest(uri));
+        var unsubscribed = client.readResource(request);
+        assertThat(((McpSchema.TextResourceContents) unsubscribed.contents().getFirst()).text(), is("unsubscribed"));
     }
 }

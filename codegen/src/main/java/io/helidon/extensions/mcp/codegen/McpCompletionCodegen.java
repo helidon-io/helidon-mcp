@@ -48,21 +48,23 @@ class McpCompletionCodegen {
         this.recorder = recorder;
     }
 
-    void generate(ClassModel.Builder classModel, TypeInfo type) {
+    void generate(ClassModel.Builder classModel, TypeInfo type, String delegate) {
         getElementsWithAnnotation(type, MCP_COMPLETION).forEach(element -> {
-            TypeName innerTypeName = createClassName(element, "__Completion");
+            TypeName innerTypeName = createClassName(element, "__Completion" + recorder.completions().size());
             Annotation mcpCompletion = element.annotation(MCP_COMPLETION);
             String reference = mcpCompletion.value().orElse("");
-            EnumValue referenceType = (EnumValue) mcpCompletion.objectValue("type").orElse(null);
+            String referenceType = mcpCompletion.objectValue("type")
+                    .map(it -> ((EnumValue) it).name())
+                    .orElse("PROMPT");
 
-            recorder.completion(innerTypeName);
+            recorder.completion(referenceType, reference, innerTypeName, type.typeName(), element);
             classModel.addInnerClass(clazz -> clazz
                     .name(innerTypeName.className())
                     .addInterface(MCP_COMPLETION_INTERFACE)
                     .accessModifier(AccessModifier.PRIVATE)
                     .addMethod(method -> addCompletionReferenceMethod(method, reference))
                     .addMethod(method -> addCompletionReferenceTypeMethod(method, referenceType))
-                    .addMethod(method -> addCompletionMethod(method, classModel, element)));
+                    .addMethod(method -> addCompletionMethod(method, delegate, element)));
         });
     }
 
@@ -75,19 +77,18 @@ class McpCompletionCodegen {
                 .addContentLine(";");
     }
 
-    private void addCompletionReferenceTypeMethod(Method.Builder builder, EnumValue referenceType) {
-        String enumValue = referenceType != null ? referenceType.name() : "PROMPT";
+    private void addCompletionReferenceTypeMethod(Method.Builder builder, String referenceType) {
         builder.name("referenceType")
                 .addAnnotation(Annotations.OVERRIDE)
                 .returnType(McpTypes.MCP_COMPLETION_TYPE)
                 .addContent("return ")
                 .addContent(MCP_COMPLETION_TYPE)
                 .addContent(".")
-                .addContent(enumValue)
+                .addContent(referenceType)
                 .addContentLine(";");
     }
 
-    private void addCompletionMethod(Method.Builder builder, ClassModel.Builder classModel, TypedElementInfo element) {
+    private void addCompletionMethod(Method.Builder builder, String delegate, TypedElementInfo element) {
         List<String> parameters = new ArrayList<>();
 
         builder.name("completion")
@@ -116,7 +117,9 @@ class McpCompletionCodegen {
         if (element.typeName().equals(LIST_STRING)) {
             // Create local variable for delegate result called "list".
             builder.addContent(LIST_STRING)
-                    .addContent(" list = delegate.")
+                    .addContent(" list = ")
+                    .addContent(delegate)
+                    .addContent(".")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)
@@ -127,7 +130,9 @@ class McpCompletionCodegen {
             return;
         }
         if (element.typeName().equals(MCP_COMPLETION_RESULT)) {
-            builder.addContent("return delegate.")
+            builder.addContent("return ")
+                    .addContent(delegate)
+                    .addContent(".")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)

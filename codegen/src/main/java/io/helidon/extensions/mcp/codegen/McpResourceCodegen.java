@@ -66,15 +66,15 @@ class McpResourceCodegen {
         this.recorder = recorder;
     }
 
-    void generate(ClassModel.Builder classModel, TypeInfo type) {
-        generateResources(classModel, type);
-        generateSubscribers(classModel, type);
-        generateUnsubscribers(classModel, type);
+    void generate(ClassModel.Builder classModel, TypeInfo type, String delegate) {
+        generateResources(classModel, type, delegate);
+        generateSubscribers(classModel, type, delegate);
+        generateUnsubscribers(classModel, type, delegate);
     }
 
-    private void generateResources(ClassModel.Builder classModel, TypeInfo type) {
+    private void generateResources(ClassModel.Builder classModel, TypeInfo type, String delegate) {
         getElementsWithAnnotation(type, MCP_RESOURCE).forEach(element -> {
-            TypeName innerTypeName = createClassName(element, "__Resource");
+            TypeName innerTypeName = createClassName(element, "__Resource" + recorder.resources().size());
             Annotation resourceAnnotation = element.annotation(MCP_RESOURCE);
             String uri = resourceAnnotation.stringValue("uri")
                     .orElseThrow(() -> new CodegenException("Resource " + element.elementName() + " must have a URI.",
@@ -85,7 +85,7 @@ class McpResourceCodegen {
             String mediaTypeContent = resourceAnnotation.stringValue("mediaType")
                     .orElseThrow(() -> new CodegenException("Resource " + element.elementName() + " must have a Media Type.",
                                                             element.originatingElementValue()));
-            recorder.resource(innerTypeName);
+            recorder.resource(uri, innerTypeName, type.typeName(), element);
             classModel.addInnerClass(clazz -> clazz
                     .name(innerTypeName.className())
                     .addInterface(MCP_RESOURCE_INTERFACE)
@@ -94,40 +94,40 @@ class McpResourceCodegen {
                     .addMethod(method -> addResourceNameMethod(method, element))
                     .addMethod(method -> addResourceDescriptionMethod(method, description))
                     .update(component -> addIcons(component, element))
-                    .addMethod(method -> addResourceMethod(method, uri, classModel, element))
+                    .addMethod(method -> addResourceMethod(method, uri, element, delegate))
                     .addMethod(method -> addResourceMediaTypeMethod(method, mediaTypeContent)));
         });
     }
 
-    private void generateSubscribers(ClassModel.Builder classModel, TypeInfo type) {
+    private void generateSubscribers(ClassModel.Builder classModel, TypeInfo type, String delegate) {
         getElementsWithAnnotation(type, MCP_RESOURCE_SUBSCRIBER).forEach(element -> {
-            TypeName innerTypeName = createClassName(element, "__ResourceSubscriber");
-            Annotation mcpCompletion = element.annotation(MCP_RESOURCE_SUBSCRIBER);
-            String uri = mcpCompletion.value().orElse("");
+            TypeName innerTypeName = createClassName(element, "__ResourceSubscriber" + recorder.subscribers().size());
+            String uri = element.annotation(MCP_RESOURCE_SUBSCRIBER).value().orElse("");
 
-            recorder.subscriber(innerTypeName);
+            recorder.subscriber(uri, innerTypeName, element);
             classModel.addInnerClass(clazz -> clazz
                     .name(innerTypeName.className())
                     .addInterface(MCP_RESOURCE_SUBSCRIBER_INTERFACE)
                     .accessModifier(AccessModifier.PRIVATE)
-                    .addMethod(method -> addSubscriberUriMethod(method, uri))
-                    .addMethod(method -> addSubscriberMethod(method, element)));
+                    .addMethod(method -> addResourceUriMethod(method, uri))
+                    .addMethod(method -> addCallbackMethod(method, element, delegate,
+                                                           "subscribe", MCP_SUBSCRIBE_REQUEST)));
         });
     }
 
-    private void generateUnsubscribers(ClassModel.Builder classModel, TypeInfo type) {
+    private void generateUnsubscribers(ClassModel.Builder classModel, TypeInfo type, String delegate) {
         getElementsWithAnnotation(type, MCP_RESOURCE_UNSUBSCRIBER).forEach(element -> {
-            TypeName innerTypeName = createClassName(element, "__ResourceUnsubscriber");
-            Annotation mcpCompletion = element.annotation(MCP_RESOURCE_UNSUBSCRIBER);
-            String uri = mcpCompletion.value().orElse("");
+            TypeName innerTypeName = createClassName(element, "__ResourceUnsubscriber" + recorder.unsubscribers().size());
+            String uri = element.annotation(MCP_RESOURCE_UNSUBSCRIBER).value().orElse("");
 
-            recorder.unsubscriber(innerTypeName);
+            recorder.unsubscriber(uri, innerTypeName, element);
             classModel.addInnerClass(clazz -> clazz
                     .name(innerTypeName.className())
                     .addInterface(MCP_RESOURCE_UNSUBSCRIBER_INTERFACE)
                     .accessModifier(AccessModifier.PRIVATE)
-                    .addMethod(method -> addSubscriberUriMethod(method, uri))
-                    .addMethod(method -> addUnsubscriberMethod(method, element)));
+                    .addMethod(method -> addResourceUriMethod(method, uri))
+                    .addMethod(method -> addCallbackMethod(method, element, delegate,
+                                                           "unsubscribe", MCP_UNSUBSCRIBE_REQUEST)));
         });
     }
 
@@ -172,7 +172,7 @@ class McpResourceCodegen {
                 .addContentLine(");");
     }
 
-    private void addResourceMethod(Method.Builder builder, String uri, ClassModel.Builder classModel, TypedElementInfo element) {
+    private void addResourceMethod(Method.Builder builder, String uri, TypedElementInfo element, String delegate) {
         List<String> parameters = new ArrayList<>();
         TypeName returnType = element.signature().type();
 
@@ -228,7 +228,9 @@ class McpResourceCodegen {
         }
         String params = String.join(", ", parameters);
         if (returnType.equals(MCP_RESOURCE_RESULT)) {
-            builder.addContent("return delegate.")
+            builder.addContent("return ")
+                    .addContent(delegate)
+                    .addContent(".")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)
@@ -240,7 +242,9 @@ class McpResourceCodegen {
                     .addContent(MCP_RESOURCE_RESULT)
                     .addContentLine(".builder()")
                     .increaseContentPadding()
-                    .addContent(".addTextContent(delegate.")
+                    .addContent(".addTextContent(")
+                    .addContent(delegate)
+                    .addContent(".")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)
@@ -253,27 +257,11 @@ class McpResourceCodegen {
                                                  String.join(", ", SUPPORTED_TYPES)));
     }
 
-    private void addSubscriberUriMethod(Method.Builder builder, String uri) {
-        builder.name("uri")
-                .addAnnotation(Annotations.OVERRIDE)
-                .returnType(TypeNames.STRING)
-                .addContent("return ")
-                .addContentLiteral(uri)
-                .addContentLine(";");
-    }
-
-    private void addSubscriberMethod(Method.Builder builder, TypedElementInfo element) {
-        addSubscriberMethod(builder, element, "subscribe", MCP_SUBSCRIBE_REQUEST);
-    }
-
-    private void addUnsubscriberMethod(Method.Builder builder, TypedElementInfo element) {
-        addSubscriberMethod(builder, element, "unsubscribe", MCP_UNSUBSCRIBE_REQUEST);
-    }
-
-    private void addSubscriberMethod(Method.Builder builder,
-                                     TypedElementInfo element,
-                                     String methodName,
-                                     TypeName parameterType) {
+    private void addCallbackMethod(Method.Builder builder,
+                                   TypedElementInfo element,
+                                   String delegate,
+                                   String methodName,
+                                   TypeName parameterType) {
         List<String> parameters = new ArrayList<>();
 
         builder.name(methodName)
@@ -289,7 +277,8 @@ class McpResourceCodegen {
         }
         if (element.signature().type().equals(TypeNames.PRIMITIVE_VOID)) {
             String params = String.join(", ", parameters);
-            builder.addContent("delegate.")
+            builder.addContent(delegate)
+                    .addContent(".")
                     .addContent(element.elementName())
                     .addContent("(")
                     .addContent(params)

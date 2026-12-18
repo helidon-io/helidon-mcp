@@ -32,6 +32,8 @@ final class McpTypes {
     static final TypeName MCP_ROLE = TypeName.create("io.helidon.extensions.mcp.server.Mcp.Role");
     static final TypeName MCP_TOOL = TypeName.create("io.helidon.extensions.mcp.server.Mcp.Tool");
     static final TypeName MCP_SERVER = TypeName.create("io.helidon.extensions.mcp.server.Mcp.Server");
+    static final TypeName MCP_REGISTER = TypeName.create("io.helidon.extensions.mcp.server.Mcp.Register");
+    static final TypeName MCP_REGISTRATIONS = TypeName.create("io.helidon.extensions.mcp.server.Mcp.Registrations");
     static final TypeName MCP_ICON_ANNOTATION = TypeName.create("io.helidon.extensions.mcp.server.Mcp.Icon");
     static final TypeName MCP_ICONS = TypeName.create("io.helidon.extensions.mcp.server.Mcp.Icons");
     static final TypeName MCP_PROMPT = TypeName.create("io.helidon.extensions.mcp.server.Mcp.Prompt");
@@ -95,11 +97,11 @@ final class McpTypes {
     static final TypeName CONSUMER = TypeName.create(Consumer.class);
     static final TypeName FUNCTION = TypeName.create(Function.class);
     static final TypeName URI_PATH = TypeName.create("io.helidon.common.uri.UriPath");
-    static final TypeName SERVICES = TypeName.create("io.helidon.service.registry.Services");
     static final TypeName SCOPE_ANNOTATION = TypeName.create("io.helidon.service.registry.Service.Scope");
     static final TypeName HTTP_FEATURE = TypeName.create("io.helidon.webserver.http.HttpFeature");
     static final TypeName HELIDON_MEDIA_TYPE = TypeName.create("io.helidon.common.media.type.MediaType");
     static final TypeName HELIDON_MEDIA_TYPES = TypeName.create("io.helidon.common.media.type.MediaTypes");
+    static final TypeName SERVICE_PER_LOOKUP = TypeName.create("io.helidon.service.registry.Service.PerLookup");
     static final TypeName SERVICE_SINGLETON = TypeName.create("io.helidon.service.registry.Service.Singleton");
     static final TypeName HTTP_ROUTING_BUILDER = TypeName.create("io.helidon.webserver.http.HttpRouting.Builder");
     static final TypeName LIST_STRING = TypeName.builder(LIST).addTypeArgument(TypeNames.STRING).build();

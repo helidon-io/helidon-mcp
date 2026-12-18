@@ -65,7 +65,6 @@ import io.helidon.extensions.mcp.server.McpToolRequest;
 import io.helidon.extensions.mcp.server.McpToolResult;
 import io.helidon.extensions.mcp.server.McpUnsubscribeRequest;
 import io.helidon.service.registry.Service;
-import io.helidon.service.registry.Services;
 import io.helidon.webserver.http.HttpFeature;
 import io.helidon.webserver.http.HttpRouting;
 
@@ -117,6 +116,8 @@ class McpTypesTest {
         checkField(toCheck, checked, fields, "MCP_TOOL", Mcp.Tool.class);
         checkField(toCheck, checked, fields, "MCP_ROLE", Mcp.Role.class);
         checkField(toCheck, checked, fields, "MCP_SERVER", Mcp.Server.class);
+        checkField(toCheck, checked, fields, "MCP_REGISTER", Mcp.Register.class);
+        checkField(toCheck, checked, fields, "MCP_REGISTRATIONS", Mcp.Registrations.class);
         checkField(toCheck, checked, fields, "MCP_PROMPT", Mcp.Prompt.class);
         checkField(toCheck, checked, fields, "MCP_VERSION", Mcp.Version.class);
         checkField(toCheck, checked, fields, "MCP_RESOURCE", Mcp.Resource.class);
@@ -169,11 +170,11 @@ class McpTypesTest {
         checkField(toCheck, checked, fields, "MCP_RESOURCE_SUBSCRIBER_INTERFACE", McpResourceSubscriber.class);
         checkField(toCheck, checked, fields, "MCP_RESOURCE_UNSUBSCRIBER_INTERFACE", McpResourceUnsubscriber.class);
 
-        checkField(toCheck, checked, fields, "SERVICES", Services.class);
         checkField(toCheck, checked, fields, "OPTIONAL_STRING", Optional.class);
         checkField(toCheck, checked, fields, "OPTIONAL_TOOL_ANNOTATIONS", Optional.class);
         checkField(toCheck, checked, fields, "CONSUMER_REQUEST", Consumer.class);
         checkField(toCheck, checked, fields, "SCOPE_ANNOTATION", Service.Scope.class);
+        checkField(toCheck, checked, fields, "SERVICE_PER_LOOKUP", Service.PerLookup.class);
         checkField(toCheck, checked, fields, "SERVICE_SINGLETON", Service.Singleton.class);
         checkField(toCheck, checked, fields, "LIST_STRING", List.class);
         checkField(toCheck, checked, fields, "LIST_MCP_ICON", List.class);

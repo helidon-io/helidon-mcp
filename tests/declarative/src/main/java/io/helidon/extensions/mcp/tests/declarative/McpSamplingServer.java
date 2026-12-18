@@ -75,21 +75,21 @@ class McpSamplingServer {
         return McpResourceResult.create();
     }
 
-    @Mcp.Resource(uri = "https://example.com",
+    @Mcp.Resource(uri = "https://example.com/resource1",
                   description = "Sampling resource",
                   mediaType = MediaTypes.TEXT_PLAIN_VALUE)
     McpResourceResult resource1(McpSampling sampling, McpRequest request) {
         return McpResourceResult.create();
     }
 
-    @Mcp.Resource(uri = "https://example.com",
+    @Mcp.Resource(uri = "https://example.com/resource4",
                   description = "Sampling resource",
                   mediaType = MediaTypes.TEXT_PLAIN_VALUE)
     String resource4(McpSampling sampling) {
         return "";
     }
 
-    @Mcp.Resource(uri = "https://example.com",
+    @Mcp.Resource(uri = "https://example.com/resource5",
                   description = "Sampling resource",
                   mediaType = MediaTypes.TEXT_PLAIN_VALUE)
     String resource5(McpSampling sampling, McpRequest request) {

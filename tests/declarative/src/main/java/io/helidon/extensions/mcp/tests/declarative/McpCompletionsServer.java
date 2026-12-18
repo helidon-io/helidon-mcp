@@ -78,9 +78,9 @@ class McpCompletionsServer {
         return McpCompletionResult.create(path2);
     }
 
-    @Mcp.Completion(value = "resource/{path8}", type = McpCompletionType.RESOURCE)
+    @Mcp.Completion(value = "resource/{path11}", type = McpCompletionType.RESOURCE)
     McpCompletionResult completionMcpRequest(McpRequest request) {
-        String argument = request.parameters().get("value").asString().orElse(null);
+        String argument = request.parameters().get("argument").get("value").asString().orElse(null);
         return McpCompletionResult.create(argument);
     }
 

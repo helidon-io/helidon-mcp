@@ -57,7 +57,7 @@ abstract class AbstractLangchain4jResourcesServerTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "resource", "resource1", "resource2", "resource3",
-            "resource4", "resource5", "resource6"
+            "resource4", "resource5", "resource6", "resource7", "resource8"
     })
     void readResource(String uri) {
         var result = client.readResource(uri);

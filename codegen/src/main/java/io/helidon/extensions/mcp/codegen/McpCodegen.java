@@ -17,6 +17,11 @@ package io.helidon.extensions.mcp.codegen;
 
 import java.lang.System.Logger.Level;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import io.helidon.codegen.CodegenContext;
@@ -25,6 +30,7 @@ import io.helidon.codegen.CodegenLogger;
 import io.helidon.codegen.CodegenUtil;
 import io.helidon.codegen.RoundContext;
 import io.helidon.codegen.classmodel.ClassModel;
+import io.helidon.codegen.classmodel.Constructor;
 import io.helidon.codegen.classmodel.Method;
 import io.helidon.codegen.spi.CodegenExtension;
 import io.helidon.common.types.AccessModifier;
@@ -33,25 +39,34 @@ import io.helidon.common.types.Annotations;
 import io.helidon.common.types.ElementKind;
 import io.helidon.common.types.TypeInfo;
 import io.helidon.common.types.TypeName;
+import io.helidon.common.types.TypeNames;
 
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.addIconsToBuilder;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.generatedTypeName;
+import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.repeatableAnnotations;
 import static io.helidon.extensions.mcp.codegen.McpTypes.HTTP_FEATURE;
 import static io.helidon.extensions.mcp.codegen.McpTypes.HTTP_ROUTING_BUILDER;
+import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_COMPLETION;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_DESCRIPTION;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_LEGACY_HTTP_SSE_TRANSPORT_ENABLED;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_PATH;
+import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_PROMPT;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_PROMPTS_PAGE_SIZE;
+import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_REGISTER;
+import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_REGISTRATIONS;
+import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_RESOURCE;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_RESOURCES_PAGE_SIZE;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_RESOURCE_TEMPLATES_PAGE_SIZE;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_SERVER;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_SERVER_CONFIG;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_STATELESS;
+import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_TOOL;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_TOOLS_PAGE_SIZE;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_VERSION;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_WEBSITE_URL;
-import static io.helidon.extensions.mcp.codegen.McpTypes.SERVICES;
+import static io.helidon.service.codegen.ServiceCodegenTypes.SERVICE_ANNOTATION_INJECT;
 import static io.helidon.service.codegen.ServiceCodegenTypes.SERVICE_ANNOTATION_SINGLETON;
+import static io.helidon.service.codegen.ServiceCodegenTypes.SERVICE_REGISTRY;
 
 final class McpCodegen implements CodegenExtension {
     private static final TypeName GENERATOR = TypeName.create(McpCodegen.class);
@@ -76,13 +91,69 @@ final class McpCodegen implements CodegenExtension {
     public void process(RoundContext roundContext) {
         logger.log(Level.TRACE, "Processing MCP codegen extension with context "
                 + roundContext.types().stream().map(Object::toString).collect(Collectors.joining()));
-        Collection<TypeInfo> types = roundContext.annotatedTypes(MCP_SERVER);
-        for (TypeInfo type : types) {
-            process(roundContext, type);
+        var handlers = registeredHandlers(roundContext);
+        for (TypeInfo server : roundContext.annotatedTypes(MCP_SERVER)) {
+            process(roundContext, server, handlers.getOrDefault(server.typeName(), Set.of()));
         }
     }
 
-    private void process(RoundContext roundCtx, TypeInfo type) {
+    @Override
+    public void processingOver(RoundContext roundContext) {
+        toolCodegen.validateSchemas(roundContext);
+    }
+
+    private static Map<TypeName, Set<TypeInfo>> registeredHandlers(RoundContext roundContext) {
+        Collection<TypeInfo> types = roundContext.types();
+        var sourceTypes = types.stream().collect(Collectors.toMap(TypeInfo::typeName, Function.identity()));
+        Map<TypeName, Set<TypeInfo>> handlers = new HashMap<>();
+        for (TypeInfo type : types) {
+            for (Annotation registration : repeatableAnnotations(type, MCP_REGISTER, MCP_REGISTRATIONS)) {
+                TypeName target = registration.typeValue()
+                        .orElseThrow(() -> registrationRoundError(type, "<unresolved>"));
+                boolean onServer = type.hasAnnotation(MCP_SERVER);
+                TypeInfo inRound = sourceTypes.get(target);
+                // An empty server-named class may be visible to javac but absent from the MCP round.
+                // Inspect it for diagnostics only; never register a type outside this round.
+                TypeInfo referenced = inRound == null
+                        ? roundContext.typeInfo(target).orElseThrow(() -> registrationRoundError(type, target.fqName()))
+                        : inRound;
+                TypeInfo server = onServer ? type : referenced;
+                TypeInfo handler = onServer ? referenced : type;
+                if (!server.hasAnnotation(MCP_SERVER)
+                        || handler.hasAnnotation(MCP_SERVER)
+                        || handler.kind() != ElementKind.CLASS) {
+                    throw new CodegenException("@Mcp.Register must associate one @Mcp.Server with a handler class: "
+                                                       + type.typeName().fqName() + " and " + target.fqName(),
+                                               type.originatingElementValue());
+                }
+                if (!hasComponents(handler)) {
+                    throw new CodegenException("MCP handler " + handler.typeName().fqName()
+                                                       + " must declare at least one tool, resource, prompt, or completion.",
+                                               type.originatingElementValue());
+                }
+                if (inRound == null) {
+                    throw registrationRoundError(type, target.fqName());
+                }
+                handlers.computeIfAbsent(server.typeName(), it -> new LinkedHashSet<>()).add(handler);
+            }
+        }
+        return handlers;
+    }
+
+    static boolean hasComponents(TypeInfo type) {
+        return type.elementInfo().stream().anyMatch(method -> method.hasAnnotation(MCP_TOOL)
+                || method.hasAnnotation(MCP_RESOURCE)
+                || method.hasAnnotation(MCP_PROMPT)
+                || method.hasAnnotation(MCP_COMPLETION));
+    }
+
+    private static CodegenException registrationRoundError(TypeInfo declaringType, String target) {
+        return new CodegenException("@Mcp.Register target " + target + " must be in the same annotation processing round as "
+                                           + declaringType.typeName().fqName() + ".",
+                                   declaringType.originatingElementValue());
+    }
+
+    private void process(RoundContext roundCtx, TypeInfo type, Set<TypeInfo> handlers) {
         if (type.kind() != ElementKind.CLASS && type.kind() != ElementKind.INTERFACE) {
             throw new CodegenException("Type annotated with " + MCP_SERVER.fqName() + " must be a class or an interface.",
                                        type.originatingElementValue());
@@ -105,28 +176,57 @@ final class McpCodegen implements CodegenExtension {
                 .accessModifier(AccessModifier.PACKAGE_PRIVATE)
                 .addAnnotation(Annotation.create(SERVICE_ANNOTATION_SINGLETON));
 
-        serverClassModel.addField(delegate -> delegate
-                .accessModifier(AccessModifier.PRIVATE)
-                .type(type.typeName())
+        serverClassModel.addField(field -> field.accessModifier(AccessModifier.PRIVATE)
+                .isFinal(true)
+                .type(SERVICE_REGISTRY)
+                .name("registry"));
+        serverClassModel.addField(field -> field.accessModifier(AccessModifier.PRIVATE)
+                .isFinal(true)
+                .type(mcpServerType)
                 .name("delegate"));
+        var constructor = Constructor.builder()
+                .accessModifier(AccessModifier.PACKAGE_PRIVATE)
+                .addAnnotation(Annotation.create(SERVICE_ANNOTATION_INJECT))
+                .addParameter(parameter -> parameter.type(SERVICE_REGISTRY).name("registry"))
+                .addContentLine("this.registry = registry;")
+                .addContent("this.delegate = registry.get(")
+                .addContent(mcpServerType)
+                .addContentLine(".class);");
 
-        serverClassModel.addConstructor(constructor -> {
-            constructor.accessModifier(AccessModifier.PACKAGE_PRIVATE);
-            constructor.addContent("delegate = ")
-                    .addContent(SERVICES)
-                    .addContent(".get(")
-                    .addContent(type.typeName())
-                    .addContentLine(".class);");
-        });
+        generateComponents(serverClassModel, type, "delegate");
 
-        toolCodegen.generate(serverClassModel, type);
-        promptCodegen.generate(serverClassModel, type);
-        resourceCodegen.generate(serverClassModel, type);
-        completionCodegen.generate(serverClassModel, type);
+        int index = 0;
+        for (TypeInfo handlerInfo : handlers) {
+            String handler = "handler" + index++;
+            addHandlerSupplier(serverClassModel, constructor, handlerInfo.rawType(), handler);
+            generateComponents(serverClassModel, handlerInfo, handler + ".get()");
+        }
 
+        serverClassModel.addConstructor(constructor);
         serverClassModel.addMethod(method -> addRoutingMethod(method, type));
         roundCtx.addGeneratedType(generatedType, serverClassModel, mcpServerType, type.originatingElementValue());
         recorder.clear();
+    }
+
+    private void generateComponents(ClassModel.Builder model, TypeInfo type, String delegate) {
+        toolCodegen.generate(model, type, delegate);
+        promptCodegen.generate(model, type, delegate);
+        resourceCodegen.generate(model, type, delegate);
+        completionCodegen.generate(model, type, delegate);
+    }
+
+    private static void addHandlerSupplier(ClassModel.Builder model,
+                                           Constructor.Builder constructor,
+                                           TypeName type,
+                                           String name) {
+        model.addField(field -> field.accessModifier(AccessModifier.PRIVATE)
+                .isFinal(true)
+                .type(TypeName.builder(TypeNames.SUPPLIER).addTypeArgument(type).build())
+                .name(name));
+        constructor.addContent(name)
+                .addContent(" = this.registry.supply(")
+                .addContent(type)
+                .addContentLine(".class);");
     }
 
     private void addRoutingMethod(Method.Builder method, TypeInfo type) {

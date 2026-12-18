@@ -22,9 +22,11 @@ import io.helidon.extensions.mcp.server.McpLogger;
 import io.helidon.extensions.mcp.server.McpRequest;
 import io.helidon.extensions.mcp.server.McpSubscribeRequest;
 import io.helidon.extensions.mcp.server.McpUnsubscribeRequest;
+import io.helidon.service.registry.Service;
 
 @Mcp.Server
 @Mcp.Path("/subscribers")
+@Mcp.Register(McpSubscribersServer.ServerRegistered.class)
 class McpSubscribersServer {
     /**
      * Content returned by the resource.
@@ -39,27 +41,86 @@ class McpSubscribersServer {
      */
     public static final String RESOURCE_MEDIA_TYPE = MediaTypes.TEXT_PLAIN_VALUE;
 
+    private volatile String state = RESOURCE_CONTENT;
+
+    @Service.Inject
+    ServerRegistered callbacks;
+
+    @Mcp.Resource(uri = "file://split", mediaType = RESOURCE_MEDIA_TYPE, description = RESOURCE_DESCRIPTION)
+    String split() {
+        return callbacks.splitState;
+    }
+
     @Mcp.Resource(
             uri = "http://myresource",
             mediaType = RESOURCE_MEDIA_TYPE,
             description = RESOURCE_DESCRIPTION)
     String resource() {
-        return RESOURCE_CONTENT;
+        return state;
     }
 
     @Mcp.ResourceSubscriber("http://myresource")
     void subscribe(McpRequest request, McpFeatures features, McpLogger logger) {
+        state = "subscribed";
     }
 
     @Mcp.ResourceUnsubscriber("http://myresource")
     void unsubscribe(McpRequest request, McpFeatures features, McpLogger logger) {
+        state = "unsubscribed";
     }
 
-    @Mcp.ResourceSubscriber("http://myresource")
-    void subscribe(McpSubscribeRequest request, McpFeatures features, McpLogger logger) {
+    @Service.Singleton
+    static class ServerRegistered {
+        private volatile String splitState = RESOURCE_CONTENT;
+
+        private volatile String state = RESOURCE_CONTENT;
+
+        @Mcp.ResourceSubscriber("file://split")
+        void subscribeSplit() {
+            splitState = "subscribed";
+        }
+
+        @Mcp.Resource(uri = "file://server-registered", mediaType = RESOURCE_MEDIA_TYPE, description = RESOURCE_DESCRIPTION)
+        String resource() {
+            return state;
+        }
+
+        @Mcp.ResourceSubscriber("file://server-registered")
+        void subscribe(McpSubscribeRequest request, McpFeatures features, McpLogger logger) {
+            state = "subscribed";
+        }
+
+        @Mcp.ResourceUnsubscriber("file://server-registered")
+        void unsubscribe(McpUnsubscribeRequest request, McpFeatures features, McpLogger logger) {
+            state = "unsubscribed";
+        }
     }
 
-    @Mcp.ResourceUnsubscriber("http://myresource")
-    void unsubscribe(McpUnsubscribeRequest request, McpFeatures features, McpLogger logger) {
+    @Mcp.Register(McpSubscribersServer.class)
+    static class SelfRegistered {
+        private volatile String state = RESOURCE_CONTENT;
+
+        @Service.Inject
+        ServerRegistered callbacks;
+
+        @Mcp.ResourceUnsubscriber("file://split")
+        void unsubscribeSplit() {
+            callbacks.splitState = "unsubscribed";
+        }
+
+        @Mcp.Resource(uri = "file://self-registered", mediaType = RESOURCE_MEDIA_TYPE, description = RESOURCE_DESCRIPTION)
+        String resource() {
+            return state;
+        }
+
+        @Mcp.ResourceSubscriber("file://self-registered")
+        void subscribe() {
+            state = "subscribed";
+        }
+
+        @Mcp.ResourceUnsubscriber("file://self-registered")
+        void unsubscribe() {
+            state = "unsubscribed";
+        }
     }
 }
