@@ -1,0 +1,123 @@
+/*
+ * Copyright (c) 2026 Oracle and/or its affiliates.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.helidon.extensions.mcp.tests;
+
+import io.helidon.extensions.mcp.server.McpServerFeature;
+import io.helidon.extensions.mcp.server.McpToolResult;
+import io.helidon.http.Header;
+import io.helidon.http.HeaderName;
+import io.helidon.http.HeaderNames;
+import io.helidon.http.HeaderValues;
+import io.helidon.http.Status;
+import io.helidon.webclient.http1.Http1Client;
+import io.helidon.webserver.http.HttpRouting;
+import io.helidon.webserver.testing.junit5.ServerTest;
+import io.helidon.webserver.testing.junit5.SetUpRoute;
+
+import org.junit.jupiter.api.Test;
+
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.is;
+
+@ServerTest
+class StreamableHttpProgressTest {
+    private static final HeaderName SESSION_ID = HeaderNames.create("Mcp-Session-Id");
+    private static final String ACCEPT = "application/json, text/event-stream";
+    private static final Header VERSION = HeaderValues.create("Mcp-Protocol-Version", "2025-06-18");
+
+    private final Http1Client client;
+
+    StreamableHttpProgressTest(Http1Client client) {
+        this.client = client;
+    }
+
+    @SetUpRoute
+    static void routing(HttpRouting.Builder routing) {
+        routing.addFeature(McpServerFeature.builder()
+                                   .path("/")
+                                   .stateless(true)
+                                   .addTool(tool -> tool.name("progress")
+                                           .description("Send a progress notification")
+                                           .schema("")
+                                           .tool(request -> {
+                                               var progress = request.features().progress();
+                                               progress.total(1);
+                                               progress.send(1);
+                                               return McpToolResult.create("done");
+                                           })));
+    }
+
+    @Test
+    void negotiatedStreamStartsWithProgress() {
+        Header sessionId = initialize();
+
+        String firstEvent = firstProgressEvent(2, sessionId, VERSION);
+
+        assertThat(firstEvent, containsString("\"notifications/progress\""));
+    }
+
+    @Test
+    void statelessStreamStartsWithProgress() {
+        String firstEvent = firstProgressEvent(1, VERSION);
+
+        assertThat(firstEvent, containsString("\"notifications/progress\""));
+    }
+
+    private Header initialize() {
+        String request = """
+                {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"%s",
+                 "capabilities":{},"clientInfo":{"name":"test","version":"1"}}}
+                """.formatted(VERSION.get());
+        Header sessionId;
+        try (var response = client.post()
+                .header(HeaderNames.ACCEPT, ACCEPT)
+                .header(HeaderValues.CONTENT_TYPE_JSON)
+                .submit(request)) {
+            assertThat(response.status(), is(Status.OK_200));
+            sessionId = response.headers().get(SESSION_ID);
+        }
+        try (var response = client.post()
+                .header(HeaderNames.ACCEPT, ACCEPT)
+                .header(HeaderValues.CONTENT_TYPE_JSON)
+                .header(sessionId)
+                .header(VERSION)
+                .submit("""
+                        {"jsonrpc":"2.0","method":"notifications/initialized"}
+                        """)) {
+            assertThat(response.status(), is(Status.ACCEPTED_202));
+        }
+        return sessionId;
+    }
+
+    private String firstProgressEvent(int id, Header... headers) {
+        String request = """
+                {"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"progress",
+                 "arguments":{},"_meta":{"progressToken":"token"}}}
+                """.formatted(id);
+        var post = client.post()
+                .header(HeaderValues.CONTENT_TYPE_JSON)
+                .header(HeaderNames.ACCEPT, ACCEPT);
+        for (Header header : headers) {
+            post.header(header);
+        }
+        try (var response = post.submit(request)) {
+            assertThat(response.status(), is(Status.OK_200));
+            String body = response.entity().as(String.class);
+            return body.split("\\r?\\n\\r?\\n", 2)[0];
+        }
+    }
+}

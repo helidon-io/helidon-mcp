@@ -66,6 +66,12 @@ This has two important consequences:
 - Client capabilities are normally negotiated during initialization; if a client skips this phase, capability-dependent
   features will be unavailable.
 
+When a client skips initialization and sends `Mcp-Protocol-Version: 2025-11-25` on a POST, a
+`text/event-stream` response begins with an SSE event containing an ID and an empty `data` field.
+Clients reading raw SSE should record the ID, skip JSON decoding for that event, and continue reading JSON-RPC
+messages on the same connection. If the client omits the version header, the stream begins with a JSON-RPC message.
+A stateless GET with `Last-Event-ID` receives HTTP 405 because Helidon does not support resuming the stream.
+
 Enable stateless mode with configuration:
 
 ```yaml
