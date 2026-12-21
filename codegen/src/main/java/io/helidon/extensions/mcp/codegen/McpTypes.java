@@ -39,6 +39,8 @@ final class McpTypes {
     static final TypeName MCP_RESOURCE = TypeName.create("io.helidon.extensions.mcp.server.Mcp.Resource");
     static final TypeName MCP_TEMPLATE_PARAM = TypeName.create("io.helidon.extensions.mcp.server.Mcp.TemplateParam");
     static final TypeName MCP_STATELESS = TypeName.create("io.helidon.extensions.mcp.server.Mcp.Stateless");
+    static final TypeName MCP_LEGACY_HTTP_SSE_TRANSPORT_ENABLED =
+            TypeName.create("io.helidon.extensions.mcp.server.Mcp.LegacyHttpSseTransportEnabled");
     static final TypeName MCP_WEBSITE_URL = TypeName.create("io.helidon.extensions.mcp.server.Mcp.WebsiteUrl");
     static final TypeName MCP_COMPLETION = TypeName.create("io.helidon.extensions.mcp.server.Mcp.Completion");
     static final TypeName MCP_DESCRIPTION = TypeName.create("io.helidon.extensions.mcp.server.Mcp.Description");

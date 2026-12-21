@@ -23,6 +23,7 @@ import io.helidon.extensions.mcp.server.Mcp;
 @Mcp.WebsiteUrl("https://example.com/mcp")
 @Mcp.Description("Declarative Helidon MCP server")
 @Mcp.Server("mcp-server-custom-path")
+@Mcp.LegacyHttpSseTransportEnabled
 @Mcp.Icon(
         value = "https://example.com/server-only.svg",
         sizes = "any")

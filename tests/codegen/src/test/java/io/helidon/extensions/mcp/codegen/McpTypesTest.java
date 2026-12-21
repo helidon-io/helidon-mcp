@@ -122,6 +122,8 @@ class McpTypesTest {
         checkField(toCheck, checked, fields, "MCP_RESOURCE", Mcp.Resource.class);
         checkField(toCheck, checked, fields, "MCP_TEMPLATE_PARAM", Mcp.TemplateParam.class);
         checkField(toCheck, checked, fields, "MCP_STATELESS", Mcp.Stateless.class);
+        checkField(toCheck, checked, fields, "MCP_LEGACY_HTTP_SSE_TRANSPORT_ENABLED",
+                   Mcp.LegacyHttpSseTransportEnabled.class);
         checkField(toCheck, checked, fields, "MCP_WEBSITE_URL", Mcp.WebsiteUrl.class);
         checkField(toCheck, checked, fields, "MCP_TOOL_OUTPUT_SCHEMA", Mcp.ToolOutputSchema.class);
         checkField(toCheck, checked, fields, "MCP_TOOL_OUTPUT_SCHEMA_TEXT", Mcp.ToolOutputSchemaText.class);

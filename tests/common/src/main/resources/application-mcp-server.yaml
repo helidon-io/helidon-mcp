@@ -17,5 +17,6 @@
 mcp:
   server:
     name: "Config Named"
+    legacy-http-sse-transport-enabled: true
     path: "/config/path"
     version: "1.0.0-CONFIG"

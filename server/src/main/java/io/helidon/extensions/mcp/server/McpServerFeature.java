@@ -208,12 +208,11 @@ public final class McpServerFeature implements HttpFeature, RuntimeType.Api<McpS
 
     @Override
     public void setup(HttpRouting.Builder routing) {
-        // add all the JSON-RPC routes first
-        JsonRpcRouting jsonRpcRouting = JsonRpcRouting.builder()
-                .register(endpoint + "/message", jsonRpcHandlers)
-                .register(endpoint, jsonRpcHandlers)        // streamable HTTP
-                .build();
-        jsonRpcRouting.routing(routing);
+        JsonRpcRouting.Builder jsonRpcRouting = JsonRpcRouting.builder();
+        if (config.legacyHttpSseTransportEnabled()) {
+            jsonRpcRouting.register(endpoint + "/message", jsonRpcHandlers);
+        }
+        jsonRpcRouting.register(endpoint, jsonRpcHandlers).build().routing(routing);
 
         // additional HTTP routes for SSE and session disconnect
         routing.get(DEFAULT_OIDC_METADATA_URI, this::mcpMetadata)
@@ -276,7 +275,7 @@ public final class McpServerFeature implements HttpFeature, RuntimeType.Api<McpS
 
     private void sse(ServerRequest request, ServerResponse response) {
         boolean hasSessionId = request.headers().contains(SESSION_ID_HEADER);
-        if (hasSessionId || request.headers().contains(LAST_EVENT_ID)) {
+        if (!config.legacyHttpSseTransportEnabled() || hasSessionId || request.headers().contains(LAST_EVENT_ID)) {
             if (hasSessionId && findSession(request).isEmpty()) {
                 response.status(Status.NOT_FOUND_404).send();
                 return;
