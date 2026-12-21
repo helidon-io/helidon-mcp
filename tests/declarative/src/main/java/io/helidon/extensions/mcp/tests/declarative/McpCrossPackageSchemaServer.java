@@ -28,6 +28,11 @@ class McpCrossPackageSchemaServer {
         return event.name();
     }
 
+    @Mcp.Tool("Returns the invoice for a billing event")
+    String invoice(io.helidon.extensions.mcp.tests.declarative.billing.Event event) {
+        return event.invoice();
+    }
+
     @Mcp.Tool("Returns a sample event")
     @Mcp.ToolOutputSchema(Event.class)
     McpToolResult sampleEvent() {

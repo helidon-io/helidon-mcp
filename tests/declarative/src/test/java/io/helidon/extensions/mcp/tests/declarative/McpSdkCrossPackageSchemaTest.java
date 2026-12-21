@@ -24,6 +24,7 @@ import io.helidon.webserver.testing.junit5.ServerTest;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
+import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -71,6 +72,40 @@ class McpSdkCrossPackageSchemaTest {
         assertAll(
                 () -> assertThat(tool.inputSchema().get("properties"), is(Map.of("event", EVENT_INPUT_SCHEMA))),
                 () -> assertThat(tool.outputSchema(), is(nullValue())));
+    }
+
+    @Test
+    void testEventNameArgument() {
+        var request = new McpSchema.CallToolRequest("eventName", Map.of("event", Map.of("name", "Meeting")));
+
+        var result = client.callTool(request);
+
+        assertThat(((McpSchema.TextContent) result.content().getFirst()).text(), is("Meeting"));
+    }
+
+    @Test
+    void testBillingEventArgument() {
+        var request = new McpSchema.CallToolRequest("invoice", Map.of("event", Map.of("invoice", "INV-123")));
+
+        var result = client.callTool(request);
+
+        assertThat(((McpSchema.TextContent) result.content().getFirst()).text(), is("INV-123"));
+    }
+
+    @Test
+    void testBillingEventSchema() {
+        var billingSchema = Map.of(
+                "$id", "https://example.com/billing/event",
+                "$schema", "https://json-schema.org/draft/2020-12/schema",
+                "type", "object",
+                "properties", Map.of("invoice", Map.of("type", "string")));
+
+        var tool = client.listTools().tools().stream()
+                .filter(candidate -> "invoice".equals(candidate.name()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Missing tool invoice"));
+
+        assertThat(tool.inputSchema().get("properties"), is(Map.of("event", billingSchema)));
     }
 
     @Test

@@ -214,7 +214,7 @@ class McpToolCodegen {
                         .addContentLine(").asList().orElse(null));");
                 continue;
             }
-            builder.addContent(param.typeName().classNameWithEnclosingNames())
+            builder.addContent(param.typeName())
                     .addContent(" ")
                     .addContent(argumentName)
                     .addContent(" = request.arguments().get(")
