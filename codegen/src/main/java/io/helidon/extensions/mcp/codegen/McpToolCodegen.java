@@ -136,9 +136,7 @@ class McpToolCodegen {
         String inputName = "enumInput_" + key;
         builder.addContent("var ").addContent(inputName).addContent(" = request.arguments().get(")
                 .addContentLiteral(key).addContentLine(");")
-                .addContent("if (").addContent(inputName).addContentLine(".isEmpty()")
-                .addContent("        && request.arguments().asMap().asOptional().filter(args -> args.containsKey(")
-                .addContentLiteral(key).addContentLine(")).isPresent()) {")
+                .addContent("if (").addContent(inputName).addContentLine(".isExplicitNull()) {")
                 .addContent("throw new IllegalArgumentException(")
                 .addContentLiteral("Expected an array of " + enumType.className() + " values")
                 .addContentLine(");")

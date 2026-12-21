@@ -127,6 +127,16 @@ public final class McpParameters {
     }
 
     /**
+     * Whether this parameter was supplied as JSON {@code null}.
+     * Both omitted and explicitly null parameters are {@linkplain #isEmpty() empty}.
+     *
+     * @return {@code true} only for an explicit JSON {@code null}
+     */
+    public boolean isExplicitNull() {
+        return this != EMPTY && value instanceof JsonNull;
+    }
+
+    /**
      * If a value is present, returns {@code true}, otherwise {@code false}.
      *
      * @return {@code true} if a value is present, otherwise {@code false}

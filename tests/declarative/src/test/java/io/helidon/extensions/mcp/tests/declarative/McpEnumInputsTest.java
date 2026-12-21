@@ -224,6 +224,17 @@ class McpEnumInputsTest {
     }
 
     @Test
+    void bindsOmittedAlternativesAsAnEmptyList() {
+        JsonObject input = JsonParser.create("""
+                {"primary":{"environment":"PRODUCTION"}}
+                """).readJsonObject();
+
+        JsonObject result = call("deploymentPlan", input);
+
+        assertThat(text(result), is("PRODUCTION:"));
+    }
+
+    @Test
     void reportsDeclaredEnumConversionError() {
         JsonObject input = JsonObject.builder().set("deployment", "PRODUCTION").build();
 

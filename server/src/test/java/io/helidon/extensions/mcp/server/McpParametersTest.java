@@ -41,6 +41,33 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class McpParametersTest {
     @Test
+    void recognizesExplicitNull() {
+        var parameters = McpParameters.create(JsonObject.builder().set("input", JsonNull.instance()).build());
+
+        var input = parameters.get("input");
+
+        assertThat(input.isExplicitNull(), is(true));
+    }
+
+    @Test
+    void distinguishesOmittedParameterFromExplicitNull() {
+        var parameters = McpParameters.create(Map.of("other", "value"));
+
+        var input = parameters.get("input");
+
+        assertThat(input.isExplicitNull(), is(false));
+    }
+
+    @Test
+    void distinguishesPresentValueFromExplicitNull() {
+        var parameters = McpParameters.create(Map.of("input", "null"));
+
+        var input = parameters.get("input");
+
+        assertThat(input.isExplicitNull(), is(false));
+    }
+
+    @Test
     void testAsJsonObject() {
         JsonObject object = JsonParser.create("{\"foo\":\"bar\"}").readJsonObject();
         McpParameters parameters = McpParameters.create(object);
