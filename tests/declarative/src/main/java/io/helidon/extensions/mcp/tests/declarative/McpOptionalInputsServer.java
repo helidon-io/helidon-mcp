@@ -135,6 +135,11 @@ class McpOptionalInputsServer {
         return note.map(NamedNote::title).orElse("missing");
     }
 
+    @Mcp.Tool("Read lists of notes whose provider accepts null")
+    String namedNotes(Optional<List<NamedNote>> notes, Optional<List<List<NamedNote>>> rows) {
+        return notes.orElse(List.of()).size() + "|" + rows.orElse(List.of()).size();
+    }
+
     @Json.Entity
     public record NamedNote(String title) {
     }
@@ -150,7 +155,7 @@ class McpOptionalInputsServer {
         @Override
         public String jsonSchema() {
             return """
-                    {"type":"object","properties":{"title":{"type":"string","minLength":1}}}
+                    {"type":["object","null"],"properties":{"title":{"type":"string","minLength":1}}}
                     """;
         }
 

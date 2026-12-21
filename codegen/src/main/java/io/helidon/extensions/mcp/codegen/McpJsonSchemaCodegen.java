@@ -213,7 +213,14 @@ class McpJsonSchemaCodegen {
         if (isCollection(typeName)) {
             TypeName argument = typeName.boxed().typeArguments().getFirst();
             method.addContentLine("builder.append(\"\\\"type\\\": \\\"array\\\", \\\"items\\\": \");");
-            addTypeSchema(method, argument, optionalInput, provider);
+            if (optionalInput && !isCollection(argument) && !isPrimitiveJsonSchemaType(argument)) {
+                // Exclude null at the item boundary without changing the provider's schema resource.
+                method.addContentLine("builder.append(\"{\\\"allOf\\\":[\");");
+                addTypeSchema(method, argument, true, provider);
+                method.addContentLine("builder.append(\",{\\\"not\\\":{\\\"type\\\":\\\"null\\\"}}]}\");");
+            } else {
+                addTypeSchema(method, argument, optionalInput, provider);
+            }
             return;
         }
         String bounds = optionalInput ? NUMBER_BOUNDS.getOrDefault(typeName, "") : "";

@@ -441,7 +441,8 @@ class McpOptionalInputsTest {
         var note = schema("object").objectValue("properties").orElseThrow().objectValue("note").orElseThrow()
                 .arrayValue("anyOf").orElseThrow().get(0).orElseThrow().asObject();
         var item = schema("notes").objectValue("properties").orElseThrow().objectValue("notes").orElseThrow()
-                .arrayValue("anyOf").orElseThrow().get(0).orElseThrow().asObject().objectValue("items").orElseThrow();
+                .arrayValue("anyOf").orElseThrow().get(0).orElseThrow().asObject().objectValue("items").orElseThrow()
+                .arrayValue("allOf").orElseThrow().get(0).orElseThrow().asObject();
 
         assertAll(() -> assertThat(note.containsKey("$schema"), is(false)),
                   () -> assertThat(item.containsKey("$schema"), is(false)),
@@ -567,15 +568,38 @@ class McpOptionalInputsTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"collection,values", "notes,notes"})
+    @CsvSource({"collection,values", "notes,notes", "namedNotes,notes"})
     void rejectsNullItemInPresentList(String tool, String name) {
         String arguments = "{\"" + name + "\":[null]}";
+
         var validation = validate(tool, arguments);
         JsonObject result = call("/optional-inputs", tool, JsonParser.create(arguments).readJsonObject());
 
         assertAll(() -> assertThat(validation.valid(), is(false)),
                   () -> assertThat(result.booleanValue("isError").orElseThrow(), is(true)),
                   () -> assertThat(text(result), containsString("'" + name + "'")));
+    }
+
+    @Test
+    void rejectsNullEntityInsideNestedListInSchema() {
+        String arguments = """
+                {"rows":[[null]]}
+                """;
+
+        var validation = validate("namedNotes", arguments);
+
+        assertThat(validation.valid(), is(false));
+    }
+
+    @Test
+    void acceptsNonNullEntitiesFromNullableProviderInSchema() {
+        String arguments = """
+                {"notes":[{"title":"first"}],"rows":[[{"title":"second"}]]}
+                """;
+
+        var validation = validate("namedNotes", arguments);
+
+        assertThat(validation.errorMessage(), validation.valid(), is(true));
     }
 
     @Test
@@ -704,7 +728,8 @@ class McpOptionalInputsTest {
                   () -> assertThat(note.objectValue("properties").orElseThrow().objectValue("title").orElseThrow()
                                            .stringValue("type").orElseThrow(), is("string")),
                   () -> assertThat(list.stringValue("type").orElseThrow(), is("array")),
-                  () -> assertThat(list.objectValue("items").orElseThrow().stringValue("$ref").orElseThrow(),
+                  () -> assertThat(list.objectValue("items").orElseThrow().arrayValue("allOf").orElseThrow()
+                                           .get(0).orElseThrow().asObject().stringValue("$ref").orElseThrow(),
                                    is("urn:helidon:test:external-note")));
     }
 

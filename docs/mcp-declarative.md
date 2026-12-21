@@ -232,8 +232,9 @@ An anonymous entity schema inherits the tool's JSON Schema 2020-12 dialect. Give
 absolute `$id` when its references need to resolve from the entity root or when it declares another dialect.
 Within one tool, schemas sharing an identifier must describe the same resource.
 
-The generated property schema uses `anyOf` to accept either the wrapped type or JSON `null`. List
-items use their own value schemas. Optional integer arguments and list items must fit the declared
+The generated property schema uses `anyOf` to accept either the wrapped type or JSON `null`.
+Items in optional collections must be non-null, even when a custom entity schema allows `null`.
+Optional integer arguments and list items must fit the declared
 Java integer type. A `Float` input must round to a finite float. A `Double` input must lie between
 `-Double.MAX_VALUE` and `Double.MAX_VALUE`, inclusive.
 For these built-in types, the adapter reads the arguments once using `McpParameters.as(JsonObject.class)`.
