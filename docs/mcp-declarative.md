@@ -237,7 +237,8 @@ Items in optional collections must be non-null, even when a custom entity schema
 Optional integer arguments and list items must fit the declared
 Java integer type. A `Float` input must round to a finite float. A `Double` input must lie between
 `-Double.MAX_VALUE` and `Double.MAX_VALUE`, inclusive.
-For these built-in types, the adapter reads the arguments once using `McpParameters.as(JsonObject.class)`.
+For these built-in types, the adapter obtains the parsed arguments once using `McpParameters.as(JsonObject.class)`.
+The default JSON converter reuses the original object.
 A value of the wrong JSON type or outside the declared range returns a tool error before the handler runs.
 The same checks apply to collection items. If the application registers a custom `JsonObject` converter,
 validation uses the JSON values it returns. Custom entities use their own Helidon JSON Binding converters.
