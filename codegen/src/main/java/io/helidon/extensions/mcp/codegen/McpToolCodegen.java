@@ -110,7 +110,7 @@ class McpToolCodegen {
         if (schema.isPresent()) {
             TypeName outputSchema = schema.flatMap(Annotation::typeValue)
                     .orElseThrow(() -> new CodegenException("Cannot parse output schema"));
-            addSchemaField(tool, "outputSchema", outputSchema);
+            addSchemaField(tool, "outputSchema", outputSchema, false);
             builder.addContent("return Optional.of(outputSchema);");
             return;
         }

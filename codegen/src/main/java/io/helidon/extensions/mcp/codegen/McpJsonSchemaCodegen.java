@@ -36,6 +36,8 @@ import static io.helidon.extensions.mcp.codegen.McpTypes.SERVICES;
 class McpJsonSchemaCodegen {
     private static final TypeName GENERATOR = TypeName.create(McpCodegen.class);
     private static final TypeName COLLECTION = TypeName.create(Collection.class);
+    private static final TypeName JSON_OBJECT = TypeName.create("io.helidon.json.JsonObject");
+    private static final TypeName JSON_PARSER = TypeName.create("io.helidon.json.JsonParser");
     private static final TypeName JSON_SCHEMA_PROVIDER = TypeName.create("io.helidon.json.schema.spi.JsonSchemaProvider");
 
     private McpJsonSchemaCodegen() {
@@ -45,6 +47,11 @@ class McpJsonSchemaCodegen {
                                     Method.Builder method,
                                     List<TypedElementInfo> fields,
                                     List<String> required) {
+        if (fields.stream()
+                .map(TypedElementInfo::typeName)
+                .anyMatch(type -> !isPrimitiveJsonSchemaType(type) && !isCollection(type))) {
+            tool.addMethod(McpJsonSchemaCodegen::addEmbeddedSchemaMethod);
+        }
         method.addContentLine("var builder = new StringBuilder();");
         method.addContentLine("builder.append(\"{\");");
         method.addContentLine("builder.append(\"\\\"type\\\": \\\"object\\\", \\\"properties\\\": {\");");
@@ -75,18 +82,36 @@ class McpJsonSchemaCodegen {
         method.addContentLine("return builder.toString();");
     }
 
-    static void addSchemaField(InnerClass.Builder tool, String name, TypeName modelType) {
+    static void addSchemaField(InnerClass.Builder tool, String name, TypeName modelType, boolean embedded) {
         // Generated service descriptors use dots for nested types, while Class.getName() uses '$'.
         tool.addField(field -> field.name(name)
                 .accessModifier(AccessModifier.PRIVATE)
                 .isFinal(true)
                 .type(TypeNames.STRING)
+                .addContent(embedded ? "embeddedSchema(" : "")
                 .addContent(SERVICES)
                 .addContent(".getNamed(")
                 .addContent(JSON_SCHEMA_PROVIDER)
                 .addContent(".class, ")
                 .addContentLiteral(modelType.fqName())
-                .addContent(").jsonSchema()"));
+                .addContent(").jsonSchema()")
+                .addContent(embedded ? ")" : ""));
+    }
+
+    private static void addEmbeddedSchemaMethod(Method.Builder method) {
+        // Only a schema resource root can declare its own dialect.
+        method.name("embeddedSchema")
+                .accessModifier(AccessModifier.PRIVATE)
+                .isStatic(true)
+                .returnType(TypeNames.STRING)
+                .addParameter(param -> param.name("schema").type(TypeNames.STRING))
+                .addContent("var value = ").addContent(JSON_PARSER).addContentLine(".create(schema).readJsonValue();")
+                .addContent("if (value instanceof ").addContent(JSON_OBJECT)
+                .addContentLine(" object && object.containsKey(\"$schema\") && !object.containsKey(\"$id\")) {")
+                .addContent("return ").addContent(JSON_OBJECT)
+                .addContentLine(".builder().from(object).unset(\"$schema\").build().toString();")
+                .addContentLine("}")
+                .addContentLine("return schema;");
     }
 
     private static void addPropertySchema(InnerClass.Builder tool, Method.Builder method, TypedElementInfo element) {
@@ -122,7 +147,7 @@ class McpJsonSchemaCodegen {
         }
 
         String schemaField = "inputSchema_" + element.elementName();
-        addSchemaField(tool, schemaField, typeName);
+        addSchemaField(tool, schemaField, typeName, true);
         method.addContent("builder.append(\"\\\"")
                 .addContent(element.elementName())
                 .addContent("\\\": \" + ")

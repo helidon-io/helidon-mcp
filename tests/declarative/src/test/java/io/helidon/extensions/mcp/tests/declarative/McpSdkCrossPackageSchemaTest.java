@@ -35,7 +35,10 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 
 @ServerTest
 class McpSdkCrossPackageSchemaTest {
-    private static final Map<String, Object> EVENT_SCHEMA = Map.of(
+    private static final Map<String, Object> EVENT_INPUT_SCHEMA = Map.of(
+            "type", "object",
+            "properties", Map.of("name", Map.of("type", "string")));
+    private static final Map<String, Object> EVENT_OUTPUT_SCHEMA = Map.of(
             "$schema", "https://json-schema.org/draft/2020-12/schema",
             "type", "object",
             "properties", Map.of("name", Map.of("type", "string")));
@@ -66,7 +69,7 @@ class McpSdkCrossPackageSchemaTest {
                 .orElseThrow(() -> new AssertionError("Missing tool eventName"));
 
         assertAll(
-                () -> assertThat(tool.inputSchema().get("properties"), is(Map.of("event", EVENT_SCHEMA))),
+                () -> assertThat(tool.inputSchema().get("properties"), is(Map.of("event", EVENT_INPUT_SCHEMA))),
                 () -> assertThat(tool.outputSchema(), is(nullValue())));
     }
 
@@ -79,7 +82,7 @@ class McpSdkCrossPackageSchemaTest {
 
         assertAll(
                 () -> assertThat(tool.inputSchema().get("properties"), is(Map.of())),
-                () -> assertThat(tool.outputSchema(), is(EVENT_SCHEMA)));
+                () -> assertThat(tool.outputSchema(), is(EVENT_OUTPUT_SCHEMA)));
     }
 
     @Test
@@ -90,7 +93,7 @@ class McpSdkCrossPackageSchemaTest {
                 .orElseThrow(() -> new AssertionError("Missing tool echoEvent"));
 
         assertAll(
-                () -> assertThat(tool.inputSchema().get("properties"), is(Map.of("event", EVENT_SCHEMA))),
-                () -> assertThat(tool.outputSchema(), is(EVENT_SCHEMA)));
+                () -> assertThat(tool.inputSchema().get("properties"), is(Map.of("event", EVENT_INPUT_SCHEMA))),
+                () -> assertThat(tool.outputSchema(), is(EVENT_OUTPUT_SCHEMA)));
     }
 }
