@@ -86,4 +86,28 @@ class McpResourceTemplatesServer {
     String resource5(String protocol, String path, McpRequest request, McpFeatures features, McpParameters parameters) {
         return protocol + path;
     }
+
+    @Mcp.Resource(
+            uri = "docs://{collection}/{documentId}",
+            mediaType = RESOURCE_MEDIA_TYPE,
+            description = RESOURCE_DESCRIPTION)
+    String resource6(@Mcp.TemplateParam("documentId") String id, String collection) {
+        return collection + "/" + id;
+    }
+
+    @Mcp.Resource(
+            uri = "manuals://documents/{document.id}",
+            mediaType = RESOURCE_MEDIA_TYPE,
+            description = RESOURCE_DESCRIPTION)
+    String resource7(@Mcp.TemplateParam("document.id") String id) {
+        return id;
+    }
+
+    @Mcp.Resource(
+            uri = "manuals://encoded/{document%2Did}/{document%2did}",
+            mediaType = RESOURCE_MEDIA_TYPE,
+            description = RESOURCE_DESCRIPTION)
+    String resource8(@Mcp.TemplateParam("document%2did") String second, @Mcp.TemplateParam("document%2Did") String first) {
+        return first + "/" + second;
+    }
 }
