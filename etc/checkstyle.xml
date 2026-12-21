@@ -37,10 +37,13 @@
 
 <module name="Checker">
 
-    <!-- Exclude test-only module descriptors and fixtures. -->
+    <!-- Match complete source path suffixes so checkout directories cannot hide production descriptors. -->
     <module name="BeforeExecutionExclusionFileFilter">
         <property name="fileNamePattern"
-                value="[/\\](tests|provider-tests)[/\\].*[/\\]module-info\.java$|[/\\]src[/\\](test|it)[/\\].*[/\\]module-info\.java$"/>
+                value="[/\\]tests[/\\](common|declarative)[/\\]src[/\\]main[/\\]java[/\\]module-info\.java$"/>
+    </module>
+    <module name="BeforeExecutionExclusionFileFilter">
+        <property name="fileNamePattern" value="[/\\]src[/\\](test|it)[/\\]java[/\\]module-info\.java$"/>
     </module>
 
     <!--
