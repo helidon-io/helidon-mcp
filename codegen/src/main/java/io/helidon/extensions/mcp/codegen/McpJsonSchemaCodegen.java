@@ -58,7 +58,7 @@ class McpJsonSchemaCodegen {
     private final InnerClass.Builder tool;
     private final UUID toolSchemaId;
     private final Map<TypeName, String> providerFields = new HashMap<>();
-    private final Map<TypeName, String> enumSchemas = new LinkedHashMap<>();
+    private final Map<TypeName, String> resourceSchemas = new LinkedHashMap<>();
 
     McpJsonSchemaCodegen(CodegenContext context, InnerClass.Builder tool, String toolClassName) {
         this.context = context;
@@ -67,7 +67,7 @@ class McpJsonSchemaCodegen {
     }
 
     void addSchemaMethodBody(Method.Builder method, List<TypedElementInfo> fields, List<String> required) {
-        addEnumSchemas(method, fields);
+        addResourceSchemas(method, fields);
         method.addContentLine("var builder = new StringBuilder();");
         method.addContentLine("builder.append(\"{\");");
         method.addContentLine("builder.append(\"\\\"type\\\": \\\"object\\\", \\\"properties\\\": {\");");
@@ -94,10 +94,10 @@ class McpJsonSchemaCodegen {
             }
             method.addContentLine("builder.append(\"]\");");
         }
-        if (!enumSchemas.isEmpty()) {
-            method.addContentLine("var declaredEnums = definitions.build();")
-                    .addContentLine("if (declaredEnums.size() > 0) {")
-                    .addContentLine("builder.append(\", \\\"$defs\\\": \").append(declaredEnums);")
+        if (!resourceSchemas.isEmpty()) {
+            method.addContentLine("var schemas = definitions.build();")
+                    .addContentLine("if (schemas.size() > 0) {")
+                    .addContentLine("builder.append(\", \\\"$defs\\\": \").append(schemas);")
                     .addContentLine("}");
         }
         method.addContentLine("builder.append(\"}\");");
@@ -191,7 +191,7 @@ class McpJsonSchemaCodegen {
                 .addContentLine("}");
     }
 
-    private void addEnumSchemas(Method.Builder method, List<TypedElementInfo> fields) {
+    private void addResourceSchemas(Method.Builder method, List<TypedElementInfo> fields) {
         Set<TypeName> seen = new HashSet<>();
         Set<TypeName> repeated = new HashSet<>();
         for (TypedElementInfo field : fields) {
@@ -199,21 +199,28 @@ class McpJsonSchemaCodegen {
             if (!seen.add(type)) {
                 repeated.add(type);
             }
-            if (context.typeInfo(type)
-                    .filter(info -> info.kind() == ElementKind.ENUM && info.hasAnnotation(JSON_SCHEMA)).isPresent()) {
-                enumSchemas.computeIfAbsent(type, ignored -> "enum" + enumSchemas.size());
+            if (isPrimitiveJsonSchemaType(type)) {
+                continue;
+            }
+            var enumType = context.typeInfo(type).filter(info -> info.kind() == ElementKind.ENUM);
+            if (enumType.isPresent()) {
+                if (enumType.get().hasAnnotation(JSON_SCHEMA)) {
+                    resourceSchemas.computeIfAbsent(type, _ -> "enum" + resourceSchemas.size());
+                }
+            } else if (field.typeName().array() || isCollection(field.typeName())) {
+                resourceSchemas.computeIfAbsent(type, _ -> "item" + resourceSchemas.size());
             }
         }
-        if (enumSchemas.isEmpty()) {
+        if (resourceSchemas.isEmpty()) {
             return;
         }
 
         // Document-local references let clients keep definitions when translating the tool schema.
         method.addContent("var definitions = ").addContent(JsonObject.class).addContentLine(".builder();");
-        enumSchemas.forEach((type, name) -> addEnumDefinition(method, type, name, repeated.contains(type)));
+        resourceSchemas.forEach((type, name) -> addDefinition(method, type, name, repeated.contains(type)));
     }
 
-    private void addEnumDefinition(Method.Builder method, TypeName type, String name, boolean repeated) {
+    private void addDefinition(Method.Builder method, TypeName type, String name, boolean repeated) {
         addProviderSchema(method, type, name);
         method.addContent("if (").addContent(name).addContent(" instanceof ").addContent(JsonObject.class)
                 .addContent(" object");
@@ -224,7 +231,7 @@ class McpJsonSchemaCodegen {
         if (repeated) {
             method.addContentLine("if (!object.containsKey(\"$id\")) {");
         }
-        addAnonymousEnumResource(method, name);
+        addAnonymousResource(method, name);
         if (repeated) {
             method.addContentLine("}");
         }
@@ -234,7 +241,7 @@ class McpJsonSchemaCodegen {
                 .addContentLine("}");
     }
 
-    private void addAnonymousEnumResource(Method.Builder method, String name) {
+    private void addAnonymousResource(Method.Builder method, String name) {
         // Clients can load the tool schema without a retrieval URI.
         // A distinct authority also separates relative IDs below each provider schema.
         String resourceKey = toolSchemaId + "/" + name + "/";
@@ -278,9 +285,9 @@ class McpJsonSchemaCodegen {
     }
 
     private void addValueSchema(Method.Builder method, TypeName typeName, JsonObject.Builder property, boolean arrayItem) {
-        String enumSchema = enumSchemas.get(typeName);
-        if (enumSchema != null) {
-            appendProviderSchema(method, enumSchema, arrayItem);
+        String resourceSchema = resourceSchemas.get(typeName);
+        if (resourceSchema != null) {
+            appendProviderSchema(method, resourceSchema, arrayItem);
             return;
         }
         if (isPrimitiveJsonSchemaType(typeName)) {

@@ -16,6 +16,7 @@
 package io.helidon.extensions.mcp.tests.declarative;
 
 import java.net.URI;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -81,6 +82,31 @@ class McpSchemaProviderTest {
         } finally {
             server.stop();
         }
+    }
+
+    @Test
+    void preservesLocalReferencesInAnonymousObjectItems() {
+        var provider = new HandWrittenSchema() {
+            @Override
+            public String jsonSchema() {
+                return """
+                        {"$defs":{"Field":{"type":"string"}},"type":"object","properties":{"text":{"$ref":"#/$defs/Field"}}}
+                        """;
+            }
+        };
+        Services.addNamed(JsonSchemaProvider.class, Weighted.DEFAULT_WEIGHT + 1, provider, Input.class.getCanonicalName());
+        var server = WebServer.builder().port(0).featuresDiscoverServices(false)
+                .routing(routing -> routing.addFeature(new McpSchemaProviderTest_ItemTools__McpServer()));
+
+        JsonObject schema = inputSchema(listDeploymentTools(server), "describeAll");
+
+        JsonObject items = schema.objectValue("properties").orElseThrow().objectValue("inputs").orElseThrow()
+                .objectValue("items").orElseThrow();
+        JsonObject definition = schema.objectValue("$defs").orElseThrow().objectValue("item0").orElseThrow();
+        JsonObject expected = JsonParser.create(provider.jsonSchema()).readJsonObject();
+        assertAll(() -> assertThat(items.stringValue("$ref").orElseThrow(), is("#/$defs/item0")),
+                  () -> assertThat(URI.create(definition.stringValue("$id").orElseThrow()).isAbsolute(), is(true)),
+                  () -> assertThat(JsonObject.builder().from(definition).unset("$id").build(), is(expected)));
     }
 
     @Test
@@ -406,6 +432,16 @@ class McpSchemaProviderTest {
         @Mcp.Tool("Describe an input")
         String describe(Input input) {
             return input.text();
+        }
+    }
+
+    @Mcp.Server
+    @Mcp.Stateless
+    @Mcp.Path("/enum-inputs")
+    static class ItemTools {
+        @Mcp.Tool("Describe all inputs")
+        String describeAll(List<Input> inputs) {
+            return inputs.toString();
         }
     }
 
