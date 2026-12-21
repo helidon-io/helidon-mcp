@@ -23,6 +23,7 @@ import io.helidon.codegen.CodegenContext;
 import io.helidon.codegen.CodegenException;
 import io.helidon.codegen.CodegenLogger;
 import io.helidon.codegen.classmodel.ClassModel;
+import io.helidon.codegen.classmodel.InnerClass;
 import io.helidon.codegen.classmodel.Method;
 import io.helidon.common.types.AccessModifier;
 import io.helidon.common.types.Annotation;
@@ -44,6 +45,7 @@ import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isList;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isMcpType;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isNumber;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.userVariableName;
+import static io.helidon.extensions.mcp.codegen.McpJsonSchemaCodegen.addSchemaField;
 import static io.helidon.extensions.mcp.codegen.McpJsonSchemaCodegen.addSchemaMethodBody;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_DESCRIPTION;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_NAME;
@@ -79,15 +81,15 @@ class McpToolCodegen {
                     .accessModifier(AccessModifier.PRIVATE)
                     .addMethod(method -> addToolNameMethod(method, element))
                     .addMethod(method -> addToolDescriptionMethod(method, description))
-                    .addMethod(method -> addToolSchemaMethod(method, element))
+                    .addMethod(method -> addToolSchemaMethod(clazz, method, element))
                     .addMethod(method -> addToolMethod(method, classModel, element))
                     .update(component -> addIcons(component, element))
                     .addMethod(method -> addToolAnnotationsMethod(method, toolAnnotation))
-                    .addMethod(method -> addToolOutputSchema(method, element)));
+                    .addMethod(method -> addToolOutputSchema(clazz, method, element)));
         });
     }
 
-    private void addToolOutputSchema(Method.Builder builder, TypedElementInfo element) {
+    private void addToolOutputSchema(InnerClass.Builder tool, Method.Builder builder, TypedElementInfo element) {
         Optional<Annotation> schema = element.findAnnotation(MCP_TOOL_OUTPUT_SCHEMA);
         Optional<Annotation> textSchema = element.findAnnotation(MCP_TOOL_OUTPUT_SCHEMA_TEXT);
         builder.name("outputSchema")
@@ -106,13 +108,10 @@ class McpToolCodegen {
         }
 
         if (schema.isPresent()) {
-            String outputSchema = schema.flatMap(Annotation::typeValue)
-                    .map(TypeName::classNameWithTypes)
-                    .map(value -> value + "__JsonSchema")
+            TypeName outputSchema = schema.flatMap(Annotation::typeValue)
                     .orElseThrow(() -> new CodegenException("Cannot parse output schema"));
-            builder.addContent("return Optional.of(Services.get(")
-                    .addContent(outputSchema)
-                    .addContent(".class).jsonSchema());");
+            addSchemaField(tool, "outputSchema", outputSchema, false);
+            builder.addContent("return Optional.of(outputSchema);");
             return;
         }
 
@@ -123,7 +122,7 @@ class McpToolCodegen {
                 .addContentLine(");");
     }
 
-    private void addToolSchemaMethod(Method.Builder builder, TypedElementInfo element) {
+    private void addToolSchemaMethod(InnerClass.Builder tool, Method.Builder builder, TypedElementInfo element) {
         Method.Builder method = builder.name("schema")
                 .returnType(TypeNames.STRING)
                 .addAnnotation(Annotations.OVERRIDE);
@@ -154,7 +153,7 @@ class McpToolCodegen {
         }
 
         if (!fields.isEmpty()) {
-            addSchemaMethodBody(method, fields, required);
+            addSchemaMethodBody(tool, method, fields, required);
         } else {
             method.addContentLine("return \"\";");
         }
@@ -215,7 +214,7 @@ class McpToolCodegen {
                         .addContentLine(").asList().orElse(null));");
                 continue;
             }
-            builder.addContent(param.typeName().classNameWithEnclosingNames())
+            builder.addContent(param.typeName())
                     .addContent(" ")
                     .addContent(argumentName)
                     .addContent(" = request.arguments().get(")
