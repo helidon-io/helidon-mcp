@@ -34,6 +34,7 @@ import io.helidon.json.schema.Schema;
 import io.helidon.json.schema.spi.JsonSchemaProvider;
 import io.helidon.service.registry.Service;
 import io.helidon.service.registry.ServiceRegistryConfig;
+import io.helidon.service.registry.ServiceRegistryException;
 import io.helidon.service.registry.ServiceRegistryManager;
 import io.helidon.service.registry.Services;
 import io.helidon.testing.junit5.Testing;
@@ -46,6 +47,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -53,6 +55,47 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @Testing.Test(perMethod = true)
 class McpSchemaProviderTest {
+    private static volatile boolean deferredInitialized;
+
+    @Test
+    void discoversEnumNamesWithoutInitializingTheEnum() {
+        var server = itemServer();
+
+        JsonObject inputs = properties(listTools(server, "/item-inputs"), "deferred");
+
+        JsonObject option = inputs.objectValue("option").orElseThrow();
+        JsonArray expected = JsonArray.createStrings(List.of("READY"));
+        assertAll(() -> assertThat(option.arrayValue("enum").orElseThrow(), is(expected)),
+                  () -> assertThat(deferredInitialized, is(false)));
+    }
+
+    @Test
+    void mergesProviderSchemaWithCompiledProperties() {
+        var server = itemServer();
+        JsonObject expected = JsonParser.create("""
+                {"type":"object","properties":{
+                    "option":{"type":"string","enum":["READY"]},
+                    "data":{"type":"object","title":"Hand-written input schema"},
+                    "label":{"type":"string","description":"See @java.lang.String@"}
+                },"required":["option","data"]}
+                """).readJsonObject();
+
+        JsonObject schema = inputSchema(listTools(server, "/item-inputs"), "mixed");
+
+        assertThat(schema, is(expected));
+    }
+
+    @Test
+    void keepsStandaloneObjectProvidersInline() {
+        var server = itemServer();
+
+        JsonObject inputs = properties(listTools(server, "/item-inputs"), "compare");
+
+        JsonObject expected = JsonParser.create(new HandWrittenSchema().jsonSchema()).readJsonObject();
+        assertAll(() -> assertThat(inputs.objectValue("first").orElseThrow(), is(expected)),
+                  () -> assertThat(inputs.objectValue("second").orElseThrow(), is(expected)));
+    }
+
     @Test
     void rejectsMissingProviderDuringStartup() {
         var server = serverBuilder();
@@ -60,9 +103,10 @@ class McpSchemaProviderTest {
         try {
             Services.registry(manager.registry());
 
-            var failure = assertThrows(IllegalStateException.class, server::build);
+            var failure = assertThrows(ServiceRegistryException.class, server::build);
 
-            assertThat(failure.getMessage(), is("Missing tool input schema provider for " + Input.class.getCanonicalName()));
+            assertAll(() -> assertThat(failure.getMessage(), containsString(JsonSchemaProvider.class.getName())),
+                      () -> assertThat(failure.getMessage(), containsString(Input.class.getCanonicalName())));
         } finally {
             manager.shutdown();
         }
@@ -429,7 +473,7 @@ class McpSchemaProviderTest {
                 return declaredSchema.get();
             }
         };
-        Services.addNamed(JsonSchemaProvider.class, Weighted.DEFAULT_WEIGHT + 1, provider,
+        Services.addNamed(JsonSchemaProvider.class, Weighted.DEFAULT_WEIGHT + 2, provider,
                           provider.schemaClass().getCanonicalName());
     }
 
@@ -471,6 +515,14 @@ class McpSchemaProviderTest {
                 .routing(routing -> routing.addFeature(tools));
     }
 
+    enum Deferred {
+        READY;
+
+        static {
+            deferredInitialized = true;
+        }
+    }
+
     @Json.Entity
     record Input(String text) {
     }
@@ -489,6 +541,23 @@ class McpSchemaProviderTest {
     @Mcp.Stateless
     @Mcp.Path("/item-inputs")
     static class ItemTools {
+        @Mcp.Tool("Describe an input with an option and label")
+        String mixed(@Mcp.Required Deferred option,
+                     @Mcp.Required Input data,
+                     @Mcp.Description("See @java.lang.String@") String label) {
+            return label + option.name() + data.text();
+        }
+
+        @Mcp.Tool("Compare inputs")
+        String compare(Input first, Input second) {
+            return first.equals(second) ? "same" : "different";
+        }
+
+        @Mcp.Tool("Report an option")
+        String deferred(Deferred option) {
+            return option.name();
+        }
+
         @Mcp.Tool("Describe all inputs")
         String describeAll(List<Input> inputs) {
             return inputs.toString();

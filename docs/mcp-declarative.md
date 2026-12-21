@@ -12,6 +12,7 @@ consumed by any client implementing the MCP specification.
 
 ## Maven Coordinates
 
+Use Helidon 27.0.2 or later for both the application and its annotation processors.
 To get started with your first Helidon-powered MCP server, add this dependency to your `pom.xml`:
 
 ```xml
@@ -21,8 +22,9 @@ To get started with your first Helidon-powered MCP server, add this dependency t
 </dependency>
 ```
 
-If you declare a schema with `@JsonSchema.Schema`, also add the schema API to the application dependencies.
-In a named module, add `requires io.helidon.json.schema;` to `module-info.java`.
+If a tool input uses a schema provider or a tool declares `@Mcp.ToolOutputSchema`, add the schema API
+to the application dependencies. In a named module, add `requires io.helidon.json.schema;` to
+`module-info.java` unless a transitive dependency already provides access.
 
 ```xml
 <dependency>
@@ -161,14 +163,16 @@ The same repeatable `@Mcp.Icon` annotations configure icons for both resources a
 
 `Tools` enable models to interact with external systems, such as querying databases, calling APIs, or performing computations.
 Define a tool by annotating a method with `@Mcp.Tool`. Method names become tool names unless overridden with `@Mcp.Name`.
-Helidon generates [JSON Schema](https://json-schema.org/specification) descriptions for primitive types and Java enums.
+The annotation processor builds the [JSON Schema](https://json-schema.org/specification) for primitive types and
+unannotated Java enums at compile time. These inputs need no schema provider at startup.
 For an unannotated enum, clients send a Java constant name such as `"SE"`, even when its `toString()` returns
 `"Helidon SE"`. A collection, list, array, or varargs parameter of that enum takes an array of constant names such as
 `["SE", "MP"]`.
 
-For an enum with `@JsonSchema.Schema`, clients send values in the representation described by the provider schema.
+For an enum with `@JsonSchema.Schema`, the generated provider also lists the Java constant names as strings.
+If you register a custom provider, clients send values in the representation described by its schema.
 Helidon JSON binding calls the enum deserializer for each non-null value, including array items. An explicit JSON
-`null` item reaches the tool as Java `null`. For example, an enum whose schema describes an object needs a registered
+`null` item reaches the tool as Java `null`. For example, an enum whose custom schema describes an object needs a registered
 `JsonDeserializer` that reads that object. Once registered, the deserializer can read `{"environment":"PRODUCTION"}`
 as either a scalar argument or an array item.
 The provider schema applies to both scalar arguments and array items.
@@ -306,13 +310,8 @@ Tool parameters and output schemas can use model classes from another package. A
 in the module that defines the model. The server looks up the schema provider by the fully qualified model name
 when it registers the tool. If the provider is missing, server setup fails.
 
-If the server and model are in separate named Java modules, the server module must be able to read
-`io.helidon.json.schema` because the generated tool uses `JsonSchemaProvider`. Unless a transitive dependency
-already provides access, add the following directive to the server's `module-info.java`.
-
-```java
-requires io.helidon.json.schema;
-```
+If the server and model are in separate named Java modules, follow the
+[schema dependency instructions](#maven-coordinates) in the server module as well.
 
 The service registry also needs access to generated service descriptors in the model package. If the package
 is not already exported, add a qualified export in the model's `module-info.java`. For example, if the model

@@ -120,7 +120,8 @@ class McpEnumInputsTest {
 
         assertAll(() -> assertThat(schema.objectValue("properties").orElseThrow(), is(expected)),
                   () -> assertThat(URI.create(reserved.stringValue("$id").orElseThrow()).isAbsolute(), is(true)),
-                  () -> assertThat(reserved.stringValue("type").orElseThrow(), is("object")),
+                  () -> assertThat(reserved.stringValue("type").orElseThrow(), is("string")),
+                  () -> assertThat(reserved.objectValue("not").orElseThrow(), is(JsonObject.empty())),
                   () -> assertThat(reserved.stringValue("title").orElseThrow(), is("Reserved option")));
     }
 
@@ -138,7 +139,7 @@ class McpEnumInputsTest {
     @Test
     void assignsResourceIdToAnonymousScalarEnumSchema() {
         JsonObject expected = JsonParser.create("""
-                {"type":"object","title":"Reserved option"}
+                {"type":"string","title":"Reserved option","not":{}}
                 """).readJsonObject();
 
         JsonObject schema = schema("reservedOption");
@@ -149,6 +150,28 @@ class McpEnumInputsTest {
         assertAll(() -> assertThat(option.stringValue("$ref").orElseThrow(), is("#/$defs/enum0")),
                   () -> assertThat(definition.containsKey("$id"), is(true)),
                   () -> assertThat(JsonObject.builder().from(definition).unset("$id").build(), is(expected)));
+    }
+
+    @Test
+    void discoversGeneratedStringEnumSchema() {
+        JsonArray expected = JsonArray.createStrings(List.of("STANDARD", "EXPRESS"));
+
+        JsonObject schema = schema("delivery");
+
+        JsonObject definition = schema.objectValue("$defs").orElseThrow().objectValue("enum0").orElseThrow();
+        assertAll(() -> assertThat(definition.stringValue("type").orElseThrow(), is("string")),
+                  () -> assertThat(definition.arrayValue("enum").orElseThrow(), is(expected)));
+    }
+
+    @Test
+    void bindsGeneratedStringEnumInputs() {
+        JsonObject input = JsonParser.create("""
+                {"mode":"EXPRESS","alternatives":["STANDARD","EXPRESS"]}
+                """).readJsonObject();
+
+        JsonObject result = call("delivery", input);
+
+        assertThat(text(result), is("EXPRESS:STANDARD,EXPRESS"));
     }
 
     @Test

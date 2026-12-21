@@ -25,6 +25,7 @@ module io.helidon.extensions.mcp.codegen {
     requires io.helidon.common.types;
     requires io.helidon.codegen.classmodel;
     requires io.helidon.json;
+    requires io.helidon.json.schema;
 
     exports io.helidon.extensions.mcp.codegen;
 

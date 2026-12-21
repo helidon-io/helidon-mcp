@@ -15,6 +15,7 @@
  */
 package io.helidon.extensions.mcp.tests.declarative;
 
+import java.net.URI;
 import java.time.DayOfWeek;
 import java.util.Arrays;
 import java.util.Collection;
@@ -22,11 +23,15 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import io.helidon.common.GenericType;
+import io.helidon.common.Weight;
+import io.helidon.common.Weighted;
 import io.helidon.extensions.mcp.server.Mcp;
 import io.helidon.extensions.mcp.tests.declarative.model.ReservedOption;
 import io.helidon.json.JsonParser;
 import io.helidon.json.binding.JsonDeserializer;
 import io.helidon.json.schema.JsonSchema;
+import io.helidon.json.schema.Schema;
+import io.helidon.json.schema.spi.JsonSchemaProvider;
 import io.helidon.service.registry.Service;
 
 @Mcp.Server
@@ -69,6 +74,11 @@ class McpEnumInputsServer {
     @Mcp.Tool("Select a collection of Helidon flavors")
     String flavorCollection(@Mcp.Description("Helidon flavors") Collection<HelidonFlavor> flavors) {
         return flavors.stream().map(HelidonFlavor::name).collect(Collectors.joining(","));
+    }
+
+    @Mcp.Tool("Select a delivery mode")
+    String delivery(Delivery mode, List<Delivery> alternatives) {
+        return mode.name() + ":" + alternatives.stream().map(Delivery::name).collect(Collectors.joining(","));
     }
 
     @Mcp.Tool("Select a deployment environment")
@@ -130,13 +140,40 @@ class McpEnumInputsServer {
     }
 
     @JsonSchema.Schema
-    @JsonSchema.Id("https://example.com/deployment")
-    @JsonSchema.Title("Deployment environment")
-    @JsonSchema.Description("Deployment target")
-    @JsonSchema.Object.MaxProperties(1)
+    enum Delivery {
+        STANDARD,
+        EXPRESS
+    }
+
+    @JsonSchema.Schema
     enum Deployment {
         DEVELOPMENT,
         PRODUCTION
+    }
+
+    @Service.Singleton
+    @Service.NamedByType(Deployment.class)
+    @Weight(Weighted.DEFAULT_WEIGHT + 1)
+    static class DeploymentSchema implements JsonSchemaProvider {
+        @Override
+        public Class<?> schemaClass() {
+            return Deployment.class;
+        }
+
+        @Override
+        public String jsonSchema() {
+            return schema().generate();
+        }
+
+        @Override
+        public Schema schema() {
+            return Schema.builder()
+                    .id(URI.create("https://example.com/deployment"))
+                    .rootObject(object -> object.title("Deployment environment")
+                            .description("Deployment target")
+                            .maxProperties(1))
+                    .build();
+        }
     }
 
     @Service.Singleton
