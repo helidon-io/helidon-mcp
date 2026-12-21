@@ -147,6 +147,10 @@ class McpOptionalInputsServer {
     @Service.Singleton
     @Service.NamedByType(NamedNote.class)
     static class NoteSchemaProvider implements JsonSchemaProvider {
+        static volatile String schemaText = """
+                {"type":["object","null"],"properties":{"title":{"type":"string","minLength":1}}}
+                """;
+
         @Override
         public Class<?> schemaClass() {
             return NamedNote.class;
@@ -154,9 +158,7 @@ class McpOptionalInputsServer {
 
         @Override
         public String jsonSchema() {
-            return """
-                    {"type":["object","null"],"properties":{"title":{"type":"string","minLength":1}}}
-                    """;
+            return schemaText;
         }
 
         @Override

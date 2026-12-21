@@ -27,6 +27,7 @@ import java.util.Set;
 import io.helidon.codegen.classmodel.ClassModel;
 import io.helidon.codegen.classmodel.InnerClass;
 import io.helidon.codegen.classmodel.Method;
+import io.helidon.common.LruCache;
 import io.helidon.common.types.AccessModifier;
 import io.helidon.common.types.TypeName;
 import io.helidon.common.types.TypeNames;
@@ -65,6 +66,18 @@ class McpJsonSchemaCodegen {
                                     Set<String> nullable) {
         method.addContent("var builder = new ").addContent(StringBuilder.class).addContentLine("();");
         if (fields.stream().map(TypedElementInfo::typeName).anyMatch(type -> entityType(type).isPresent())) {
+            classModel.addField(field -> field.name("ENTITY_SCHEMAS")
+                    .accessModifier(AccessModifier.PRIVATE)
+                    .isStatic(true)
+                    .isFinal(true)
+                    .type(TypeName.builder(TypeName.create(LruCache.class))
+                                  .addTypeArgument(TypeNames.STRING)
+                                  .addTypeArgument(TypeName.create(JsonValue.class))
+                                  .build())
+                    .addContent(LruCache.class).addContent(".create(64)"));
+            classModel.addMethod(McpJsonSchemaCodegen::inputSchemaProviderMethod);
+            classModel.addMethod(McpJsonSchemaCodegen::entitySchemaMethod);
+            classModel.addMethod(McpJsonSchemaCodegen::parseEntitySchemaMethod);
             classModel.addMethod(McpJsonSchemaCodegen::embeddedSchemaMethod);
             method.addContent("var entitiesById = new ").addContent(HashMap.class)
                     .addContent("<").addContent(TypeNames.STRING).addContent(", ").addContent(JsonObject.class)
@@ -117,12 +130,13 @@ class McpJsonSchemaCodegen {
                 .accessModifier(AccessModifier.PRIVATE)
                 .isFinal(true)
                 .type(input ? JSON_SCHEMA_PROVIDER : TypeNames.STRING)
+                .addContent(input ? "inputSchemaProvider(" : "")
                 .addContent(SERVICES)
                 .addContent(".getNamed(")
                 .addContent(JSON_SCHEMA_PROVIDER)
                 .addContent(".class, ")
                 .addContentLiteral(modelType.fqName())
-                .addContent(input ? ")" : ").jsonSchema()"));
+                .addContent(input ? "))" : ").jsonSchema()"));
     }
 
     private static void addPropertySchema(InnerClass.Builder tool,
@@ -165,16 +179,32 @@ class McpJsonSchemaCodegen {
                 .addContentLine(".jsonSchema(), entitiesById));");
     }
 
-    private static void embeddedSchemaMethod(Method.Builder method) {
-        method.name("embeddedSchema")
+    private static void inputSchemaProviderMethod(Method.Builder method) {
+        method.name("inputSchemaProvider")
+                .isStatic(true)
+                .accessModifier(AccessModifier.PRIVATE)
+                .returnType(JSON_SCHEMA_PROVIDER)
+                .addParameter(param -> param.name("provider").type(JSON_SCHEMA_PROVIDER))
+                .addContentLine("entitySchema(provider.jsonSchema());")
+                .addContentLine("return provider;");
+    }
+
+    private static void entitySchemaMethod(Method.Builder method) {
+        method.name("entitySchema")
                 .isStatic(true)
                 .accessModifier(AccessModifier.PRIVATE)
                 .returnType(TypeName.create(JsonValue.class))
                 .addParameter(param -> param.name("schema").type(TypeNames.STRING))
-                .addParameter(param -> param.name("entitiesById").type(TypeName.builder(TypeNames.MAP)
-                        .addTypeArgument(TypeNames.STRING)
-                        .addTypeArgument(TypeName.create(JsonObject.class))
-                        .build()))
+                .addContent("return ENTITY_SCHEMAS.computeValue(schema, () -> ").addContent(Optional.class)
+                .addContentLine(".of(parseEntitySchema(schema))).orElseThrow();");
+    }
+
+    private static void parseEntitySchemaMethod(Method.Builder method) {
+        method.name("parseEntitySchema")
+                .isStatic(true)
+                .accessModifier(AccessModifier.PRIVATE)
+                .returnType(TypeName.create(JsonValue.class))
+                .addParameter(param -> param.name("schema").type(TypeNames.STRING))
                 .addContent("var value = ").addContent(JsonParser.class).addContentLine(".create(schema).readJsonValue();")
                 .addContent("if (value instanceof ").addContent(JsonBoolean.class).addContentLine(") {")
                 .addContentLine("return value;")
@@ -194,9 +224,31 @@ class McpJsonSchemaCodegen {
                 .addContentLine("var schemaId = id.get();")
                 .addContentLine("if (schemaId.endsWith(\"#\")) {")
                 .addContentLine("schemaId = schemaId.substring(0, schemaId.length() - 1);")
-                .addContent("entity = ").addContent(JsonObject.class)
+                .addContent("return ").addContent(JsonObject.class)
                 .addContentLine(".builder().from(entity).set(\"$id\", schemaId).build();")
                 .addContentLine("}")
+                .addContentLine("return entity;");
+    }
+
+    private static void embeddedSchemaMethod(Method.Builder method) {
+        method.name("embeddedSchema")
+                .isStatic(true)
+                .accessModifier(AccessModifier.PRIVATE)
+                .returnType(TypeName.create(JsonValue.class))
+                .addParameter(param -> param.name("schema").type(TypeNames.STRING))
+                .addParameter(param -> param.name("entitiesById").type(TypeName.builder(TypeNames.MAP)
+                        .addTypeArgument(TypeNames.STRING)
+                        .addTypeArgument(TypeName.create(JsonObject.class))
+                        .build()))
+                .addContentLine("var value = entitySchema(schema);")
+                .addContent("if (!(value instanceof ").addContent(JsonObject.class).addContentLine(" entity)) {")
+                .addContentLine("return value;")
+                .addContentLine("}")
+                .addContentLine("var id = entity.stringValue(\"$id\");")
+                .addContentLine("if (id.isEmpty()) {")
+                .addContentLine("return entity;")
+                .addContentLine("}")
+                .addContentLine("var schemaId = id.get();")
                 .addContentLine("var previous = entitiesById.putIfAbsent(schemaId, entity);")
                 .addContentLine("if (previous == null) {")
                 .addContentLine("return entity;")

@@ -22,6 +22,7 @@ import java.util.Map;
 import io.helidon.common.GenericType;
 import io.helidon.extensions.mcp.server.McpServerFeature;
 import io.helidon.extensions.mcp.server.McpToolResult;
+import io.helidon.json.JsonException;
 import io.helidon.json.JsonObject;
 import io.helidon.json.JsonParser;
 import io.helidon.json.JsonValue;
@@ -34,6 +35,7 @@ import io.helidon.webserver.testing.junit5.SetUpRoute;
 import io.modelcontextprotocol.json.schema.JsonSchemaValidator;
 import io.modelcontextprotocol.json.schema.jackson3.DefaultJsonSchemaValidator;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -45,8 +47,10 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @ServerTest
+@Isolated("Other servers also read the named note schema during setup while these tests temporarily replace it")
 class McpOptionalInputsTest {
     private static final JsonSchemaValidator SCHEMA_VALIDATOR = new DefaultJsonSchemaValidator();
 
@@ -742,6 +746,36 @@ class McpOptionalInputsTest {
         var validation = validate("externalNotes", arguments);
 
         assertThat(validation.errorMessage(), validation.valid(), is(valid));
+    }
+
+    @Test
+    void rejectsMalformedInputSchemaDuringSetup() {
+        var server = new McpOptionalInputsServer__McpServer();
+        var routing = HttpRouting.builder();
+        String original = McpOptionalInputsServer.NoteSchemaProvider.schemaText;
+        try {
+            McpOptionalInputsServer.NoteSchemaProvider.schemaText = "{invalid}";
+
+            assertThrows(JsonException.class, () -> server.setup(routing));
+        } finally {
+            McpOptionalInputsServer.NoteSchemaProvider.schemaText = original;
+        }
+    }
+
+    @Test
+    void reflectsProviderChangeToBooleanSchemaAfterListingTools() {
+        String original = McpOptionalInputsServer.NoteSchemaProvider.schemaText;
+        schema("namedNote");
+        try {
+            McpOptionalInputsServer.NoteSchemaProvider.schemaText = "false";
+
+            JsonValue note = schema("namedNote").objectValue("properties").orElseThrow().objectValue("note").orElseThrow()
+                    .arrayValue("anyOf").orElseThrow().get(0).orElseThrow();
+
+            assertThat(note.asBoolean().value(), is(false));
+        } finally {
+            McpOptionalInputsServer.NoteSchemaProvider.schemaText = original;
+        }
     }
 
     @Test
