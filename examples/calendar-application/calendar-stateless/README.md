@@ -103,10 +103,10 @@ transport for demonstrating stateless calls.
 The module includes a `StatelessClientTest` that sends JSON-RPC requests directly to `/calendar` without calling
 `initialize`. It verifies tool, prompt, resource, resource template, and completion behavior in stateless mode.
 
-Run the tests and checkstyle with:
+Run the tests from the `calendar-stateless` directory.
 
 ```shell
-mvn test checkstyle:check
+mvn test
 ```
 
 ## References
