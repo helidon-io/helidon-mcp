@@ -217,27 +217,54 @@ class McpJsonSchemaCodegen {
 
         // Document-local references let clients keep definitions when translating the tool schema.
         method.addContent("var definitions = ").addContent(JsonObject.class).addContentLine(".builder();");
-        resourceSchemas.forEach((type, name) -> addDefinition(method, type, name, repeated.contains(type)));
+        boolean multipleProviders = resourceSchemas.size() > 1;
+        if (multipleProviders) {
+            method.addContent("record Definition(String name, ").addContent(JsonObject.class)
+                    .addContentLine(" schema) { }")
+                    .addContent("var byId = new ").addContent(HashMap.class).addContentLine("<String, Definition>();");
+        }
+        resourceSchemas.forEach((type, name) -> {
+            boolean shareIdentified = multipleProviders || repeated.contains(type);
+            addDefinition(method, type, name, shareIdentified);
+        });
     }
 
-    private void addDefinition(Method.Builder method, TypeName type, String name, boolean repeated) {
+    private void addDefinition(Method.Builder method, TypeName type, String name, boolean shareIdentified) {
         addProviderSchema(method, type, name);
         method.addContent("if (").addContent(name).addContent(" instanceof ").addContent(JsonObject.class)
                 .addContent(" object");
-        if (!repeated) {
+        if (!shareIdentified) {
             method.addContent(" && !object.containsKey(\"$id\")");
         }
         method.addContentLine(") {");
-        if (repeated) {
+        if (shareIdentified) {
             method.addContentLine("if (!object.containsKey(\"$id\")) {");
         }
         addAnonymousResource(method, name);
-        if (repeated) {
+        if (shareIdentified) {
             method.addContentLine("}");
         }
-        method.addContent("definitions.set(").addContentLiteral(name).addContent(", ").addContent(name).addContentLine(");")
-                .addContent(name).addContent(" = ").addContent(JsonObject.class).addContent(".builder().set(\"$ref\", ")
-                .addContentLiteral("#/$defs/" + name).addContentLine(").build();")
+        if (resourceSchemas.size() > 1) {
+            // Draft 2020-12 treats an empty URI fragment as equivalent to no fragment.
+            method.addContent("var provided = ").addContent(name).addContentLine(".asObject();")
+                    .addContentLine("var id = provided.stringValue(\"$id\").orElseThrow();")
+                    .addContentLine("var schemaId = id.endsWith(\"#\") ? id.substring(0, id.length() - 1) : id;")
+                    .addContent("var schema = id.equals(schemaId) ? provided : ").addContent(JsonObject.class)
+                    .addContentLine(".builder().from(provided).set(\"$id\", schemaId).build();")
+                    .addContent("var definition = byId.computeIfAbsent(schemaId, _ -> new Definition(")
+                    .addContentLiteral(name).addContentLine(", schema));")
+                    .addContentLine("if (!definition.schema().equals(schema)) {")
+                    .addContent("throw new IllegalStateException(")
+                    .addContentLine("\"Conflicting tool input schemas for \" + schemaId);")
+                    .addContentLine("}")
+                    .addContentLine("var key = definition.name();")
+                    .addContentLine("definitions.set(key, definition.schema());");
+        } else {
+            method.addContent("var key = ").addContentLiteral(name).addContentLine(";")
+                    .addContent("definitions.set(key, ").addContent(name).addContentLine(");");
+        }
+        method.addContent(name).addContent(" = ").addContent(JsonObject.class)
+                .addContentLine(".builder().set(\"$ref\", \"#/$defs/\" + key).build();")
                 .addContentLine("}");
     }
 

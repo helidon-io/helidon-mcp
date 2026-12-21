@@ -171,15 +171,20 @@ Helidon JSON binding calls the enum deserializer for each non-null value, includ
 `null` item reaches the tool as Java `null`. For example, an enum whose schema describes an object needs a registered
 `JsonDeserializer` that reads that object. Once registered, the deserializer can read `{"environment":"PRODUCTION"}`
 as either a scalar argument or an array item.
-The provider schema applies to both scalar arguments and array items. If several parameters share an identified enum
-schema, the tool embeds it once in the input schema's `$defs` and uses local references to it.
+The provider schema applies to both scalar arguments and array items.
+
+When enum parameters or collection items share a provider schema with the same `$id`, the tool embeds it once
+in the input schema's `$defs` and uses local references to it. This also applies across different Java types.
+If these providers supply different schemas for the same ID in one tool, registration fails with the conflicting ID.
+An ID with a trailing empty fragment (`#`) identifies the same schema as the ID without it.
 
 When a tool input uses a declared schema, Helidon resolves its `JsonSchemaProvider` as it registers the tool at server
 startup and builds the input schema once for that tool instance. You can use a generated provider or register your own
 under the input type's canonical name. If the registry
 has no matching provider, startup fails with the name of the input type.
-An anonymous provider schema inherits Draft 2020-12 from the enclosing tool schema. For an enum scalar or collection
-item, Helidon assigns the anonymous schema an absolute resource ID inside `$defs`, so its local references resolve
+An anonymous provider schema inherits Draft 2020-12 from the enclosing tool schema. For scalar enums and for
+both enum and object collection items, Helidon assigns an anonymous schema object an absolute resource ID
+inside `$defs`, so its local references resolve
 within the provider schema. Providers that use relative references to external schemas should declare an absolute `$id`
 as the base URI. If an anonymous provider declares another dialect, registration fails with the dialect and input type
 so the provider can supply a compatible schema.

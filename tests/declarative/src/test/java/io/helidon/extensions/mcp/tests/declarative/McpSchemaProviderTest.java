@@ -17,12 +17,14 @@ package io.helidon.extensions.mcp.tests.declarative;
 
 import java.net.URI;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import io.helidon.common.Weighted;
 import io.helidon.extensions.mcp.server.Mcp;
+import io.helidon.extensions.mcp.tests.declarative.model.ReservedOption;
 import io.helidon.json.JsonArray;
 import io.helidon.json.JsonObject;
 import io.helidon.json.JsonParser;
@@ -95,10 +97,8 @@ class McpSchemaProviderTest {
             }
         };
         Services.addNamed(JsonSchemaProvider.class, Weighted.DEFAULT_WEIGHT + 1, provider, Input.class.getCanonicalName());
-        var server = WebServer.builder().port(0).featuresDiscoverServices(false)
-                .routing(routing -> routing.addFeature(new McpSchemaProviderTest_ItemTools__McpServer()));
 
-        JsonObject schema = inputSchema(listDeploymentTools(server), "describeAll");
+        JsonObject schema = inputSchema(listTools(itemServer(), "/item-inputs"), "describeAll");
 
         JsonObject items = schema.objectValue("properties").orElseThrow().objectValue("inputs").orElseThrow()
                 .objectValue("items").orElseThrow();
@@ -107,6 +107,42 @@ class McpSchemaProviderTest {
         assertAll(() -> assertThat(items.stringValue("$ref").orElseThrow(), is("#/$defs/item0")),
                   () -> assertThat(URI.create(definition.stringValue("$id").orElseThrow()).isAbsolute(), is(true)),
                   () -> assertThat(JsonObject.builder().from(definition).unset("$id").build(), is(expected)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "#"})
+    void sharesIdentifiedSchemaAcrossDifferentEnumTypes(String fragment) {
+        Supplier<String> declared = () -> Services.firstNamed(JsonSchemaProvider.class,
+                                                              McpEnumInputsServer.Deployment.class.getCanonicalName())
+                .orElseThrow().jsonSchema();
+        registerSchema(ReservedOption.class, () -> {
+            JsonObject schema = JsonParser.create(declared.get()).readJsonObject();
+            String id = schema.stringValue("$id").orElseThrow();
+            return JsonObject.builder().from(schema).set("$id", id + fragment).build().toString();
+        });
+
+        JsonObject schema = inputSchema(listTools(itemServer(), "/item-inputs"), "modes");
+
+        JsonObject properties = schema.objectValue("properties").orElseThrow();
+        JsonObject definitions = schema.objectValue("$defs").orElseThrow();
+        JsonObject expected = JsonParser.create(declared.get()).readJsonObject();
+        JsonObject reference = JsonObject.builder().set("$ref", "#/$defs/enum0").build();
+        assertAll(() -> assertThat(definitions.size(), is(1)),
+                  () -> assertThat(definitions.objectValue("enum0").orElseThrow(), is(expected)),
+                  () -> assertThat(properties.objectValue("mode").orElseThrow(), is(reference)),
+                  () -> assertThat(properties.objectValue("fallbacks").orElseThrow().objectValue("items").orElseThrow(),
+                                   is(reference)));
+    }
+
+    @Test
+    void rejectsConflictingSchemasWithTheSameId() {
+        registerSchema(ReservedOption.class, () -> """
+                {"$id":"https://example.com/deployment","type":"string"}
+                """);
+
+        var failure = assertThrows(IllegalStateException.class, itemServer()::build);
+
+        assertThat(failure.getMessage(), is("Conflicting tool input schemas for https://example.com/deployment"));
     }
 
     @Test
@@ -372,11 +408,20 @@ class McpSchemaProviderTest {
                 .routing(routing -> routing.addFeature(new McpEnumInputsServer__McpServer()));
     }
 
+    private static WebServerConfig.Builder itemServer() {
+        return WebServer.builder().port(0).featuresDiscoverServices(false)
+                .routing(routing -> routing.addFeature(new McpSchemaProviderTest_ItemTools__McpServer()));
+    }
+
     private static void registerDeploymentSchema(Supplier<String> declaredSchema) {
+        registerSchema(McpEnumInputsServer.Deployment.class, declaredSchema);
+    }
+
+    private static void registerSchema(Class<?> type, Supplier<String> declaredSchema) {
         var provider = new HandWrittenSchema() {
             @Override
             public Class<?> schemaClass() {
-                return McpEnumInputsServer.Deployment.class;
+                return type;
             }
 
             @Override
@@ -393,10 +438,15 @@ class McpSchemaProviderTest {
     }
 
     private static JsonArray listDeploymentTools(WebServerConfig.Builder builder) {
+        return listTools(builder, "/enum-inputs");
+    }
+
+    private static JsonArray listTools(WebServerConfig.Builder builder, String path) {
         var server = builder.build().start();
         try {
-            var client = JsonRpcClient.create(config -> config.baseUri("http://localhost:" + server.port() + "/enum-inputs"));
+            var client = JsonRpcClient.create(config -> config.baseUri("http://localhost:" + server.port() + path));
             try (var response = client.rpcMethod("tools/list").rpcId(1).submit()) {
+                assertThat("tools/list error for " + path, response.error(), is(Optional.empty()));
                 return response.result().orElseThrow().asJsonObject().arrayValue("tools").orElseThrow();
             }
         } finally {
@@ -437,11 +487,16 @@ class McpSchemaProviderTest {
 
     @Mcp.Server
     @Mcp.Stateless
-    @Mcp.Path("/enum-inputs")
+    @Mcp.Path("/item-inputs")
     static class ItemTools {
         @Mcp.Tool("Describe all inputs")
         String describeAll(List<Input> inputs) {
             return inputs.toString();
+        }
+
+        @Mcp.Tool("Choose a mode and fallbacks")
+        String modes(McpEnumInputsServer.Deployment mode, List<ReservedOption> fallbacks) {
+            return mode.name();
         }
     }
 
