@@ -252,6 +252,14 @@ already provides access, add the following directive to the server's `module-inf
 requires io.helidon.json.schema;
 ```
 
+The service registry also needs access to generated service descriptors in the model package. If the package
+is not already exported, add a qualified export in the model's `module-info.java`. For example, if the model
+is in `com.example.models` and the server is in a separate module named `com.example.server`, use
+
+```java
+exports com.example.models to com.example.server, io.helidon.service.registry;
+```
+
 #### Tool Result
 
 Helidon supports six types of tool result content:
