@@ -244,6 +244,14 @@ Tool parameters and output schemas can use model classes from another package. A
 in the module that defines the model. The server looks up the schema provider by the fully qualified model name
 when it registers the tool. If the provider is missing, server setup fails.
 
+If the server and model are in separate named Java modules, the server module must be able to read
+`io.helidon.json.schema` because the generated tool uses `JsonSchemaProvider`. Unless a transitive dependency
+already provides access, add the following directive to the server's `module-info.java`.
+
+```java
+requires io.helidon.json.schema;
+```
+
 #### Tool Result
 
 Helidon supports six types of tool result content:
