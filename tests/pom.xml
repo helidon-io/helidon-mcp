@@ -45,6 +45,7 @@
         <module>2025-11-25</module>
         <module>2025-06-18</module>
         <module>declarative</module>
+        <module>declarative-failures</module>
     </modules>
 
     <profiles>

@@ -25,4 +25,6 @@ module io.helidon.extensions.mcp.tests.declarative {
     requires io.helidon.extensions.mcp.server;
 
     exports io.helidon.extensions.mcp.tests.declarative;
+    exports io.helidon.extensions.mcp.tests.declarative.billing to io.helidon.service.registry;
+    exports io.helidon.extensions.mcp.tests.declarative.models to io.helidon.service.registry;
 }
