@@ -1,13 +1,13 @@
 # Upgrade Guide for Version 27.0.0
 
-Helidon MCP `27.0.0` upgrades the baseline to Helidon `27.0.0` and Java 27. It replaces the sampling API's type-specific
+Helidon MCP `27.0.0` upgrades the baseline to Helidon `27.0.2` and Java 27. It replaces the sampling API's type-specific
 message model with ordered message envelopes and content blocks, and adds tool-enabled sampling for MCP specification
 `2025-11-25`. This document summarizes the backward-incompatible changes and explains how to migrate existing code from
 `1.2.x` to `27.0.0`.
 
 ## Overview of Changes
 
-- Java 27 or newer and Helidon `27.0.0` replace the Java 21 and Helidon `4.5.0` baseline.
+- Java 27 or newer and Helidon `27.0.2` replace the Java 21 and Helidon `4.5.0` baseline.
 - Helidon 27 does not include MicroProfile support; the MicroProfile calendar example is removed.
 - The separate sampling request lists for text, image, and audio messages are replaced by one ordered `messages()` list.
 - `McpSamplingMessage` now represents a role-bearing envelope containing ordered `McpSamplingContent` blocks.
@@ -27,7 +27,7 @@ The sections below describe how to migrate applications to version `27.0.0`.
 ## Update Java and Helidon dependencies
 
 Use JDK 27 or newer to build and run the application, and update the application's compiler release, CI jobs, and container
-runtime accordingly. Update the Helidon application parent or dependency BOM to `27.0.0`, and the Helidon MCP BOM and any
+runtime accordingly. Update the Helidon application parent or dependency BOM to `27.0.2`, and the Helidon MCP BOM and any
 explicitly versioned MCP dependencies or annotation processors to `27.0.0`.
 
 The Maven group ID remains `io.helidon.extensions.mcp`. The BOM and server artifact IDs remain
@@ -35,8 +35,16 @@ The Maven group ID remains `io.helidon.extensions.mcp`. The BOM and server artif
 
 Helidon 27 does not include MicroProfile support. Applications using the previous MicroProfile integration must migrate to
 Helidon SE or the declarative API with the Helidon Service Registry before adopting this release. The MicroProfile calendar
-example has been removed; use the [SE calendar example](../../examples/calendar-application/calendar/README.md) or the
-[declarative calendar example](../../examples/calendar-application/calendar-declarative/README.md) as a starting point.
+example has been removed. Start with the
+[SE calendar example](https://github.com/helidon-io/helidon-mcp/tree/main/examples/calendar-application/calendar) or the
+[declarative calendar example](https://github.com/helidon-io/helidon-mcp/tree/main/examples/calendar-application/calendar-declarative).
+
+## Check declarative enum inputs
+
+Helidon `27.0.2` generates string schemas for enums annotated with `@JsonSchema.Schema`.
+If your deserializer expects an object, register a custom `JsonSchemaProvider` for the enum with a higher weight
+than the generated provider. Its schema must describe the object your deserializer reads.
+See [declarative tools](../mcp-declarative.md#tool).
 
 ## Migrate request metadata access
 

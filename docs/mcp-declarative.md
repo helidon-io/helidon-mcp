@@ -12,6 +12,7 @@ consumed by any client implementing the MCP specification.
 
 ## Maven Coordinates
 
+Use Helidon 27.0.2 or later for both the application and its annotation processors.
 To get started with your first Helidon-powered MCP server, add this dependency to your `pom.xml`:
 
 ```xml
@@ -21,7 +22,21 @@ To get started with your first Helidon-powered MCP server, add this dependency t
 </dependency>
 ```
 
-Also include the following annotation processor setup:
+If a tool input uses a schema provider or a tool declares `@Mcp.ToolOutputSchema`, add the schema API
+to the application dependencies. In a named module, add `requires io.helidon.json.schema;` to
+`module-info.java` unless a transitive dependency already provides access.
+
+```xml
+<dependency>
+    <groupId>io.helidon.json.schema</groupId>
+    <artifactId>helidon-json-schema</artifactId>
+</dependency>
+```
+
+Add both the Helidon annotation processor bundle and the MCP generator to the compiler's processor path.
+The bundle includes `helidon-json-schema-codegen`, which generates providers for `@JsonSchema.Schema`,
+along with the processors for JSON binding and service registration. The snippet assumes your project manages
+the Helidon and MCP artifact versions.
 
 ```xml
 <plugin>
@@ -29,6 +44,10 @@ Also include the following annotation processor setup:
     <artifactId>maven-compiler-plugin</artifactId>
     <configuration>
         <annotationProcessorPaths>
+            <path>
+                <groupId>io.helidon.bundles</groupId>
+                <artifactId>helidon-bundles-apt</artifactId>
+            </path>
             <path>
                 <groupId>io.helidon.extensions.mcp</groupId>
                 <artifactId>helidon4-extensions-mcp-codegen</artifactId>
@@ -143,9 +162,56 @@ The same repeatable `@Mcp.Icon` annotations configure icons for both resources a
 ### Tool
 
 `Tools` enable models to interact with external systems, such as querying databases, calling APIs, or performing computations.
-Define a tool by annotating a method with `@Mcp.Tool`. Method names become tool names unless overridden with `@Mcp.Name`. Input
-schemas are generated using the [JSON Schema Specification](https://json-schema.org/specification); Helidon auto generates schemas when inputs are primitive types
-(non-POJO). `Tools` are automatically registered when defined within a server class. You can inject `McpToolRequest` as a 
+Define a tool by annotating a method with `@Mcp.Tool`. Method names become tool names unless overridden with `@Mcp.Name`.
+The annotation processor builds the [JSON Schema](https://json-schema.org/specification) for primitive types and
+unannotated Java enums at compile time. These inputs need no schema provider at startup.
+For an unannotated enum, clients send a Java constant name such as `"SE"`, even when its `toString()` returns
+`"Helidon SE"`. A collection, list, array, or varargs parameter of that enum takes an array of constant names such as
+`["SE", "MP"]`.
+
+For an enum with `@JsonSchema.Schema`, the generated provider also lists the Java constant names as strings.
+If you register a custom provider, clients send values in the representation described by its schema.
+Helidon JSON binding calls the enum deserializer for each non-null value, including array items. An explicit JSON
+`null` item reaches the tool as Java `null`. For example, an enum whose custom schema describes an object needs a registered
+`JsonDeserializer` that reads that object. Once registered, the deserializer can read `{"environment":"PRODUCTION"}`
+as either a scalar argument or an array item.
+The provider schema applies to both scalar arguments and array items.
+
+When enum parameters or collection items share a provider schema with the same `$id`, the tool embeds it once
+in the input schema's `$defs` and uses local references to it. This also applies across different Java types.
+If these providers supply different schemas for the same ID in one tool, registration fails with the conflicting ID.
+An ID with a trailing empty fragment (`#`) identifies the same schema as the ID without it.
+
+When a tool input uses a declared schema, Helidon resolves its `JsonSchemaProvider` as it registers the tool at server
+startup and builds the input schema once for that tool instance. You can use a generated provider or register your own
+under the input type's canonical name. If the registry
+has no matching provider, startup fails with the name of the input type.
+An anonymous provider schema inherits Draft 2020-12 from the enclosing tool schema. For scalar enums and for
+both enum and object collection items, Helidon assigns an anonymous schema object an absolute resource ID
+inside `$defs`, so its local references resolve
+within the provider schema. Providers that use relative references to external schemas should declare an absolute `$id`
+as the base URI. If an anonymous provider declares another dialect, registration fails with the dialect and input type
+so the provider can supply a compatible schema.
+
+For a tool parameter with a boolean provider schema, discovery emits the equivalent schema object. `true` becomes
+`{}` and `false` becomes `{"not":{}}`. Boolean schemas for array items are emitted directly.
+
+If an enum argument cannot be converted to the declared Java type, the server returns a JSON-RPC error.
+Tool implementations are responsible for enforcing any additional schema constraints they rely on.
+
+The value a tool receives depends on the parameter type and how the client sends the argument.
+
+| Enum parameter | Property omitted | Explicit JSON `null` |
+| --- | --- | --- |
+| Unannotated scalar enum | Java `null` | JSON-RPC error |
+| Scalar enum with `@JsonSchema.Schema` | Java `null` | Java `null` |
+| Enum array | Java `null` | JSON-RPC error |
+| `List` or `Collection` of enums | Empty list | JSON-RPC error |
+
+`@Mcp.Required` lists the parameter in the input schema's `required` array. The same binding rules apply if a
+client omits the parameter.
+
+Tools are automatically registered when defined within a server class. You can inject `McpToolRequest` as a
 parameter to your tool method. It extends `McpRequest` and provides access to the `McpTool` instance via the `tool()` method.
 
 ```java
@@ -244,13 +310,8 @@ Tool parameters and output schemas can use model classes from another package. A
 in the module that defines the model. The server looks up the schema provider by the fully qualified model name
 when it registers the tool. If the provider is missing, server setup fails.
 
-If the server and model are in separate named Java modules, the server module must be able to read
-`io.helidon.json.schema` because the generated tool uses `JsonSchemaProvider`. Unless a transitive dependency
-already provides access, add the following directive to the server's `module-info.java`.
-
-```java
-requires io.helidon.json.schema;
-```
+If the server and model are in separate named Java modules, follow the
+[schema dependency instructions](#maven-coordinates) in the server module as well.
 
 The service registry also needs access to generated service descriptors in the model package. If the package
 is not already exported, add a qualified export in the model's `module-info.java`. For example, if the model

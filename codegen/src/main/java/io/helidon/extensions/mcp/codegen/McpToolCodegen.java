@@ -21,54 +21,43 @@ import java.util.Optional;
 
 import io.helidon.codegen.CodegenContext;
 import io.helidon.codegen.CodegenException;
-import io.helidon.codegen.CodegenLogger;
 import io.helidon.codegen.classmodel.ClassModel;
-import io.helidon.codegen.classmodel.InnerClass;
 import io.helidon.codegen.classmodel.Method;
 import io.helidon.common.types.AccessModifier;
 import io.helidon.common.types.Annotation;
 import io.helidon.common.types.Annotations;
-import io.helidon.common.types.ElementKind;
 import io.helidon.common.types.TypeInfo;
 import io.helidon.common.types.TypeName;
 import io.helidon.common.types.TypeNames;
 import io.helidon.common.types.TypedElementInfo;
 
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.addIcons;
-import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.addToListMethod;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.createClassName;
-import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.getDescription;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.getElementsWithAnnotation;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isBoolean;
-import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isIgnoredSchemaElement;
+import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isCollection;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isList;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isMcpType;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.isNumber;
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.userVariableName;
-import static io.helidon.extensions.mcp.codegen.McpJsonSchemaCodegen.addSchemaField;
-import static io.helidon.extensions.mcp.codegen.McpJsonSchemaCodegen.addSchemaMethodBody;
-import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_DESCRIPTION;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_NAME;
-import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_REQUIRED;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_TOOL;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_TOOL_INTERFACE;
-import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_TOOL_OUTPUT_SCHEMA;
-import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_TOOL_OUTPUT_SCHEMA_TEXT;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_TOOL_REQUEST;
 import static io.helidon.extensions.mcp.codegen.McpTypes.MCP_TOOL_RESULT;
-import static io.helidon.extensions.mcp.codegen.McpTypes.OPTIONAL_STRING;
 import static io.helidon.extensions.mcp.codegen.McpTypes.OPTIONAL_TOOL_ANNOTATIONS;
 
 class McpToolCodegen {
     private final McpRecorder recorder;
-    private final CodegenLogger logger;
+    private final CodegenContext context;
 
     McpToolCodegen(McpRecorder recorder, CodegenContext context) {
         this.recorder = recorder;
-        this.logger = context.logger();
+        this.context = context;
     }
 
     void generate(ClassModel.Builder classModel, TypeInfo type) {
+        var schemas = new McpJsonSchemaCodegen(context, type.typeName());
         getElementsWithAnnotation(type, MCP_TOOL).forEach(element -> {
             TypeName innerToolName = createClassName(element, "__Tool");
             Annotation toolAnnotation = element.annotation(MCP_TOOL);
@@ -81,85 +70,91 @@ class McpToolCodegen {
                     .accessModifier(AccessModifier.PRIVATE)
                     .addMethod(method -> addToolNameMethod(method, element))
                     .addMethod(method -> addToolDescriptionMethod(method, description))
-                    .addMethod(method -> addToolSchemaMethod(clazz, method, element))
-                    .addMethod(method -> addToolMethod(method, classModel, element))
+                    .update(tool -> schemas.addInputSchema(tool, element, innerToolName))
+                    .addMethod(method -> addToolMethod(method, element, schemas))
                     .update(component -> addIcons(component, element))
                     .addMethod(method -> addToolAnnotationsMethod(method, toolAnnotation))
-                    .addMethod(method -> addToolOutputSchema(clazz, method, element)));
+                    .addMethod(method -> schemas.addOutputSchema(clazz, method, element)));
         });
+        schemas.addResolver(classModel);
     }
 
-    private void addToolOutputSchema(InnerClass.Builder tool, Method.Builder builder, TypedElementInfo element) {
-        Optional<Annotation> schema = element.findAnnotation(MCP_TOOL_OUTPUT_SCHEMA);
-        Optional<Annotation> textSchema = element.findAnnotation(MCP_TOOL_OUTPUT_SCHEMA_TEXT);
-        builder.name("outputSchema")
-                .returnType(OPTIONAL_STRING)
-                .addAnnotation(Annotations.OVERRIDE);
-
-        if (schema.isEmpty() && textSchema.isEmpty()) {
-            builder.addContent("return Optional.empty();");
-            return;
+    private static void addEnumArgument(Method.Builder builder,
+                                        TypedElementInfo param,
+                                        String argumentName,
+                                        TypeInfo enumType) {
+        TypeName type = param.typeName();
+        if (type.vararg()) {
+            type = TypeName.builder(type).vararg(false).array(true).build();
         }
-
-        if (schema.isPresent() && textSchema.isPresent()) {
-            String message = String.format("Annotation %s will be ignored.",
-                                           MCP_TOOL_OUTPUT_SCHEMA_TEXT.classNameWithEnclosingNames());
-            logger.log(System.Logger.Level.WARNING, message);
-        }
-
-        if (schema.isPresent()) {
-            TypeName outputSchema = schema.flatMap(Annotation::typeValue)
-                    .orElseThrow(() -> new CodegenException("Cannot parse output schema"));
-            addSchemaField(tool, "outputSchema", outputSchema, false);
-            builder.addContent("return Optional.of(outputSchema);");
-            return;
-        }
-
-        String outputShema = textSchema.flatMap(t -> t.stringValue())
-                .orElseThrow(() -> new CodegenException("Cannot parse output text schema"));
-        builder.addContent("return Optional.of(")
-                .addContentLiteral(outputShema)
-                .addContentLine(");");
-    }
-
-    private void addToolSchemaMethod(InnerClass.Builder tool, Method.Builder builder, TypedElementInfo element) {
-        Method.Builder method = builder.name("schema")
-                .returnType(TypeNames.STRING)
-                .addAnnotation(Annotations.OVERRIDE);
-
-        List<TypedElementInfo> fields = new ArrayList<>();
-        List<String> required = new ArrayList<>();
-        for (TypedElementInfo param : element.parameterArguments()) {
-            if (isIgnoredSchemaElement(param.typeName())) {
-                if (param.hasAnnotation(MCP_REQUIRED)) {
-                    String message = String.format("Annotation %s on parameter '%s' will be ignored.",
-                                                   MCP_REQUIRED.classNameWithEnclosingNames(),
-                                                   param.elementName());
-                    logger.log(System.Logger.Level.WARNING, message);
-                }
-                continue;
-            }
-            Optional<String> description = getDescription(param);
-            var field = TypedElementInfo.builder()
-                    .elementName(param.elementName())
-                    .typeName(param.typeName())
-                    .kind(ElementKind.FIELD)
-                    .accessModifier(AccessModifier.PUBLIC);
-            description.ifPresent(desc -> field.addAnnotation(Annotation.create(MCP_DESCRIPTION, desc)));
-            fields.add(field.build());
-            if (param.hasAnnotation(MCP_REQUIRED)) {
-                required.add(param.elementName());
-            }
-        }
-
-        if (!fields.isEmpty()) {
-            addSchemaMethodBody(tool, method, fields, required);
+        boolean collection = isCollection(type);
+        boolean sequence = type.array() || collection;
+        boolean declared = McpJsonSchemaCodegen.hasDeclaredSchema(enumType);
+        if (declared && sequence) {
+            addDeclaredEnumItems(builder, type, param.elementName(), argumentName, enumType.typeName());
         } else {
-            method.addContentLine("return \"\";");
+            builder.addContent(type).addContent(" ").addContent(argumentName).addContent(" = request.arguments().get(")
+                    .addContentLiteral(param.elementName()).addContent(")");
+            if (sequence) {
+                builder.addContent(".asEnumList(");
+            } else if (declared) {
+                builder.addContent(".as(");
+            } else {
+                builder.addContent(".asEnum(");
+            }
+            builder.addContent(enumType.typeName()).addContent(".class)");
+        }
+        if (type.array()) {
+            builder.addContent(".map(items -> items.toArray(").addContent(type).addContent("::new))");
+        }
+        if (collection) {
+            builder.addContent(".orElseGet(").addContent(List.class).addContentLine("::of);");
+        } else {
+            builder.addContentLine(".orElse(null);");
         }
     }
 
-    private void addToolMethod(Method.Builder builder, ClassModel.Builder classModel, TypedElementInfo element) {
+    private static void addDeclaredEnumItems(Method.Builder builder,
+                                             TypeName type,
+                                             String key,
+                                             String argumentName,
+                                             TypeName enumType) {
+        String inputName = "enumInput_" + key;
+        builder.addContent("var ").addContent(inputName).addContent(" = request.arguments().get(")
+                .addContentLiteral(key).addContentLine(");")
+                .addContent("if (").addContent(inputName).addContentLine(".isExplicitNull()) {")
+                .addContent("throw new IllegalArgumentException(")
+                .addContentLiteral("Expected an array of " + enumType.className() + " values")
+                .addContentLine(");")
+                .addContentLine("}")
+                .addContent(type).addContent(" ").addContent(argumentName).addContent(" = ").addContent(inputName)
+                .addContent(".asList().asOptional().map(items -> items.stream().map(item -> item.as(")
+                .addContent(enumType).addContent(".class).orElse(null)).toList())");
+    }
+
+    private static String numberAccessor(TypeName typeName) {
+        if (TypeNames.PRIMITIVE_INT.equals(typeName)) {
+            return TypeNames.BOXED_INT.className();
+        }
+        if (TypeNames.PRIMITIVE_BYTE.equals(typeName)) {
+            return TypeNames.BOXED_BYTE.className();
+        }
+        if (TypeNames.PRIMITIVE_SHORT.equals(typeName)) {
+            return TypeNames.BOXED_SHORT.className();
+        }
+        if (TypeNames.PRIMITIVE_LONG.equals(typeName)) {
+            return TypeNames.BOXED_LONG.className();
+        }
+        if (TypeNames.PRIMITIVE_FLOAT.equals(typeName)) {
+            return TypeNames.BOXED_FLOAT.className();
+        }
+        if (TypeNames.PRIMITIVE_DOUBLE.equals(typeName)) {
+            return TypeNames.BOXED_DOUBLE.className();
+        }
+        return typeName.className();
+    }
+
+    private void addToolMethod(Method.Builder builder, TypedElementInfo element, McpJsonSchemaCodegen schemas) {
         List<String> parameters = new ArrayList<>();
         TypeName returnType = element.signature().type();
 
@@ -178,6 +173,12 @@ class McpToolCodegen {
             }
             String argumentName = userVariableName(param);
             parameters.add(argumentName);
+            TypeName type = param.typeName();
+            var enumType = schemas.enumType(type);
+            if (enumType.isPresent()) {
+                addEnumArgument(builder, param, argumentName, enumType.get());
+                continue;
+            }
             if (TypeNames.STRING.equals(param.typeName())) {
                 builder.addContent("var ")
                         .addContent(argumentName)
@@ -206,12 +207,13 @@ class McpToolCodegen {
             }
             if (isList(param.typeName())) {
                 TypeName typeArg = param.typeName().typeArguments().getFirst();
-                addToListMethod(classModel, typeArg);
                 builder.addContent("var ")
                         .addContent(argumentName)
-                        .addContent(" = toList(request.arguments().get(")
+                        .addContent(" = request.arguments().get(")
                         .addContentLiteral(param.elementName())
-                        .addContentLine(").asList().orElse(null));");
+                        .addContent(").asList(")
+                        .addContent(typeArg)
+                        .addContentLine(".class).get();");
                 continue;
             }
             builder.addContent(param.typeName())
@@ -248,28 +250,6 @@ class McpToolCodegen {
         }
         throw new CodegenException(String.format("Method %s must return one the following return type: %s",
                                                  element.elementName(), MCP_TOOL_RESULT));
-    }
-
-    private static String numberAccessor(TypeName typeName) {
-        if (TypeNames.PRIMITIVE_INT.equals(typeName)) {
-            return TypeNames.BOXED_INT.className();
-        }
-        if (TypeNames.PRIMITIVE_BYTE.equals(typeName)) {
-            return TypeNames.BOXED_BYTE.className();
-        }
-        if (TypeNames.PRIMITIVE_SHORT.equals(typeName)) {
-            return TypeNames.BOXED_SHORT.className();
-        }
-        if (TypeNames.PRIMITIVE_LONG.equals(typeName)) {
-            return TypeNames.BOXED_LONG.className();
-        }
-        if (TypeNames.PRIMITIVE_FLOAT.equals(typeName)) {
-            return TypeNames.BOXED_FLOAT.className();
-        }
-        if (TypeNames.PRIMITIVE_DOUBLE.equals(typeName)) {
-            return TypeNames.BOXED_DOUBLE.className();
-        }
-        return typeName.className();
     }
 
     private void addToolNameMethod(Method.Builder builder, TypedElementInfo element) {
