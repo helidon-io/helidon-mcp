@@ -24,6 +24,14 @@ import io.helidon.json.binding.JsonBinding;
 
 final class McpJsonBinding {
     private static final LazyValue<JsonBinding> JSON_BINDING = LazyValue.create(JsonBinding::create);
+    // Only the built-in converter is known to read the entire tree directly. If it changes, keep streaming semantics.
+    private static final LazyValue<Boolean> DEFAULT_OBJECT_CONVERTER = LazyValue.create(() -> JSON_BINDING.get()
+            .prototype().deserializers().stream()
+            .filter(deserializer -> deserializer.type().type() == JsonObject.class)
+            .findFirst()
+            .map(deserializer -> deserializer.getClass().getName()
+                    .equals("io.helidon.json.binding.converters.JsonObjectConverter"))
+            .orElse(false));
 
     private McpJsonBinding() {
     }
@@ -42,6 +50,9 @@ final class McpJsonBinding {
     }
 
     static <T> T deserialize(JsonValue value, Class<T> type) {
+        if (type == JsonObject.class && value instanceof JsonObject && DEFAULT_OBJECT_CONVERTER.get()) {
+            return JSON_BINDING.get().deserialize(value, type);
+        }
         return JSON_BINDING.get().deserialize(value.toString(), type);
     }
 

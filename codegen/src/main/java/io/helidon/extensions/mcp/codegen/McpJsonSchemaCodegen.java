@@ -16,50 +16,80 @@
 
 package io.helidon.extensions.mcp.codegen;
 
+import java.math.BigDecimal;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
+import io.helidon.codegen.classmodel.ClassModel;
 import io.helidon.codegen.classmodel.InnerClass;
 import io.helidon.codegen.classmodel.Method;
+import io.helidon.common.LruCache;
 import io.helidon.common.types.AccessModifier;
 import io.helidon.common.types.TypeName;
 import io.helidon.common.types.TypeNames;
 import io.helidon.common.types.TypedElementInfo;
+import io.helidon.json.JsonBoolean;
+import io.helidon.json.JsonObject;
+import io.helidon.json.JsonParser;
+import io.helidon.json.JsonString;
+import io.helidon.json.JsonValue;
 
 import static io.helidon.extensions.mcp.codegen.McpCodegenUtil.getDescription;
+import static io.helidon.extensions.mcp.codegen.McpTypes.JSON_SCHEMA_PROVIDER;
 import static io.helidon.extensions.mcp.codegen.McpTypes.SERVICES;
 
 /**
  * Generates MCP tool schemas and resolves model schemas during tool registration.
  */
 class McpJsonSchemaCodegen {
-    private static final TypeName GENERATOR = TypeName.create(McpCodegen.class);
+    private static final Map<TypeName, String> NUMBER_BOUNDS = Map.of(
+            TypeNames.BOXED_BYTE, integerBounds(Byte.MIN_VALUE, Byte.MAX_VALUE),
+            TypeNames.BOXED_SHORT, integerBounds(Short.MIN_VALUE, Short.MAX_VALUE),
+            TypeNames.BOXED_INT, integerBounds(Integer.MIN_VALUE, Integer.MAX_VALUE),
+            TypeNames.BOXED_LONG, integerBounds(Long.MIN_VALUE, Long.MAX_VALUE),
+            TypeNames.BOXED_FLOAT, floatBounds(),
+            TypeNames.BOXED_DOUBLE, doubleBounds());
     private static final TypeName COLLECTION = TypeName.create(Collection.class);
-    private static final TypeName JSON_OBJECT = TypeName.create("io.helidon.json.JsonObject");
-    private static final TypeName JSON_PARSER = TypeName.create("io.helidon.json.JsonParser");
-    private static final TypeName JSON_SCHEMA_PROVIDER = TypeName.create("io.helidon.json.schema.spi.JsonSchemaProvider");
 
     private McpJsonSchemaCodegen() {
     }
 
     static void addSchemaMethodBody(InnerClass.Builder tool,
                                     Method.Builder method,
+                                    ClassModel.Builder classModel,
                                     List<TypedElementInfo> fields,
-                                    List<String> required) {
-        if (fields.stream()
-                .map(TypedElementInfo::typeName)
-                .anyMatch(type -> !isPrimitiveJsonSchemaType(type) && !isCollection(type))) {
-            tool.addMethod(McpJsonSchemaCodegen::addEmbeddedSchemaMethod);
+                                    List<String> required,
+                                    Set<String> nullable) {
+        method.addContent("var builder = new ").addContent(StringBuilder.class).addContentLine("();");
+        if (fields.stream().map(TypedElementInfo::typeName).anyMatch(type -> entityType(type).isPresent())) {
+            classModel.addField(field -> field.name("ENTITY_SCHEMAS")
+                    .accessModifier(AccessModifier.PRIVATE)
+                    .isStatic(true)
+                    .isFinal(true)
+                    .type(TypeName.builder(TypeName.create(LruCache.class))
+                                  .addTypeArgument(TypeNames.STRING)
+                                  .addTypeArgument(TypeName.create(JsonValue.class))
+                                  .build())
+                    .addContent(LruCache.class).addContent(".create(64)"));
+            classModel.addMethod(McpJsonSchemaCodegen::inputSchemaProviderMethod);
+            classModel.addMethod(McpJsonSchemaCodegen::entitySchemaMethod);
+            classModel.addMethod(McpJsonSchemaCodegen::parseEntitySchemaMethod);
+            classModel.addMethod(McpJsonSchemaCodegen::embeddedSchemaMethod);
+            method.addContent("var entitiesById = new ").addContent(HashMap.class)
+                    .addContent("<").addContent(TypeNames.STRING).addContent(", ").addContent(JsonObject.class)
+                    .addContentLine(">();");
         }
-        method.addContentLine("var builder = new StringBuilder();");
         method.addContentLine("builder.append(\"{\");");
         method.addContentLine("builder.append(\"\\\"type\\\": \\\"object\\\", \\\"properties\\\": {\");");
 
         int n = fields.size();
         for (int i = 0; i < n; i++) {
             TypedElementInfo field = fields.get(i);
-            addPropertySchema(tool, method, field);
+            addPropertySchema(tool, method, field, nullable.contains(field.elementName()));
             if (i < n - 1) {
                 method.addContentLine("builder.append(\", \");");
             }
@@ -82,88 +112,195 @@ class McpJsonSchemaCodegen {
         method.addContentLine("return builder.toString();");
     }
 
-    static void addSchemaField(InnerClass.Builder tool, String name, TypeName modelType, boolean embedded) {
-        // Generated service descriptors use dots for nested types, while Class.getName() uses '$'.
+    static boolean isCollection(TypeName typeName) {
+        return TypeNames.LIST.equals(typeName)
+                || COLLECTION.equals(typeName);
+    }
+
+    static Optional<TypeName> entityType(TypeName type) {
+        while (isCollection(type)) {
+            type = type.typeArguments().getFirst();
+        }
+        return isPrimitiveJsonSchemaType(type) ? Optional.empty() : Optional.of(type.genericTypeName());
+    }
+
+    static void addSchemaField(InnerClass.Builder tool, String name, TypeName modelType, boolean input) {
+        // Resolve providers at registration, but read input schema text on each listing so provider updates are visible.
         tool.addField(field -> field.name(name)
                 .accessModifier(AccessModifier.PRIVATE)
                 .isFinal(true)
-                .type(TypeNames.STRING)
-                .addContent(embedded ? "embeddedSchema(" : "")
+                .type(input ? JSON_SCHEMA_PROVIDER : TypeNames.STRING)
+                .addContent(input ? "inputSchemaProvider(" : "")
                 .addContent(SERVICES)
                 .addContent(".getNamed(")
                 .addContent(JSON_SCHEMA_PROVIDER)
                 .addContent(".class, ")
                 .addContentLiteral(modelType.fqName())
-                .addContent(").jsonSchema()")
-                .addContent(embedded ? ")" : ""));
+                .addContent(input ? "))" : ").jsonSchema()"));
     }
 
-    private static void addEmbeddedSchemaMethod(Method.Builder method) {
-        // Only a schema resource root can declare its own dialect.
-        method.name("embeddedSchema")
-                .accessModifier(AccessModifier.PRIVATE)
-                .isStatic(true)
-                .returnType(TypeNames.STRING)
-                .addParameter(param -> param.name("schema").type(TypeNames.STRING))
-                .addContent("var value = ").addContent(JSON_PARSER).addContentLine(".create(schema).readJsonValue();")
-                .addContent("if (value instanceof ").addContent(JSON_OBJECT)
-                .addContentLine(" object && object.containsKey(\"$schema\") && !object.containsKey(\"$id\")) {")
-                .addContent("return ").addContent(JSON_OBJECT)
-                .addContentLine(".builder().from(object).unset(\"$schema\").build().toString();")
-                .addContentLine("}")
-                .addContentLine("return schema;");
-    }
-
-    private static void addPropertySchema(InnerClass.Builder tool, Method.Builder method, TypedElementInfo element) {
+    private static void addPropertySchema(InnerClass.Builder tool,
+                                          Method.Builder method,
+                                          TypedElementInfo element,
+                                          boolean nullable) {
         TypeName typeName = element.typeName();
+        String provider = "inputSchema_" + element.elementName();
+        entityType(typeName).ifPresent(entity -> addSchemaField(tool, provider, entity, true));
         Optional<String> description = getDescription(element);
-        if (isPrimitiveJsonSchemaType(typeName)) {
-            method.addContent("builder.append(\"\\\"")
-                    .addContent(element.elementName())
-                    .addContentLine("\\\": {\");");
-
+        method.addContent("builder.append(")
+                .addContentLiteral("\"" + element.elementName() + "\": ")
+                .addContentLine(");");
+        if (nullable) {
+            method.addContentLine("builder.append(\"{\");");
             description.ifPresent(desc -> addDescription(method, desc));
-
-            method.addContent("builder.append(\"\\\"type\\\": \\\"")
-                    .addContent(mapTypeName(typeName))
-                    .addContentLine("\\\"\");")
-                    .addContentLine("builder.append(\"}\");");
+            method.addContentLine("builder.append(\"\\\"anyOf\\\": [\");");
+            addTypeSchema(method, typeName, true, provider);
+            method.addContentLine("builder.append(\", {\\\"type\\\": \\\"null\\\"}]}\");");
             return;
         }
+        if (isPrimitiveJsonSchemaType(typeName) || isCollection(typeName)) {
+            method.addContentLine("builder.append(\"{\");");
+            description.ifPresent(desc -> addDescription(method, desc));
+            addTypeSchemaBody(method, typeName, false, provider);
+            method.addContentLine("builder.append(\"}\");");
+            return;
+        }
+        addTypeSchema(method, typeName, false, provider);
+    }
+
+    private static void addTypeSchema(Method.Builder method, TypeName typeName, boolean optionalInput, String provider) {
+        if (isPrimitiveJsonSchemaType(typeName) || isCollection(typeName)) {
+            method.addContentLine("builder.append(\"{\");");
+            addTypeSchemaBody(method, typeName, optionalInput, provider);
+            method.addContentLine("builder.append(\"}\");");
+            return;
+        }
+        method.addContent("builder.append(embeddedSchema(").addContent(provider)
+                .addContentLine(".jsonSchema(), entitiesById));");
+    }
+
+    private static void inputSchemaProviderMethod(Method.Builder method) {
+        method.name("inputSchemaProvider")
+                .isStatic(true)
+                .accessModifier(AccessModifier.PRIVATE)
+                .returnType(JSON_SCHEMA_PROVIDER)
+                .addParameter(param -> param.name("provider").type(JSON_SCHEMA_PROVIDER))
+                .addContentLine("entitySchema(provider.jsonSchema());")
+                .addContentLine("return provider;");
+    }
+
+    private static void entitySchemaMethod(Method.Builder method) {
+        method.name("entitySchema")
+                .isStatic(true)
+                .accessModifier(AccessModifier.PRIVATE)
+                .returnType(TypeName.create(JsonValue.class))
+                .addParameter(param -> param.name("schema").type(TypeNames.STRING))
+                .addContent("return ENTITY_SCHEMAS.computeValue(schema, () -> ").addContent(Optional.class)
+                .addContentLine(".of(parseEntitySchema(schema))).orElseThrow();");
+    }
+
+    private static void parseEntitySchemaMethod(Method.Builder method) {
+        method.name("parseEntitySchema")
+                .isStatic(true)
+                .accessModifier(AccessModifier.PRIVATE)
+                .returnType(TypeName.create(JsonValue.class))
+                .addParameter(param -> param.name("schema").type(TypeNames.STRING))
+                .addContent("var value = ").addContent(JsonParser.class).addContentLine(".create(schema).readJsonValue();")
+                .addContent("if (value instanceof ").addContent(JsonBoolean.class).addContentLine(") {")
+                .addContentLine("return value;")
+                .addContentLine("}")
+                .addContentLine("var entity = value.asObject();")
+                .addContentLine("var id = entity.stringValue(\"$id\");")
+                .addContentLine("if (id.isEmpty()) {")
+                .addContentLine("var dialect = entity.stringValue(\"$schema\");")
+                .addContentLine("if (dialect.isPresent() && !dialect.get().equals(\"https://json-schema.org/draft/2020-12/schema\")")
+                .addContentLine("        && !dialect.get().equals(\"https://json-schema.org/draft/2020-12/schema#\")) {")
+                .addContent("throw new ").addContent(IllegalStateException.class)
+                .addContentLine("(\"An embedded schema with another dialect requires an $id\");")
+                .addContentLine("}")
+                .addContent("return ").addContent(JsonObject.class)
+                .addContentLine(".builder().from(entity).unset(\"$schema\").build();")
+                .addContentLine("}")
+                .addContentLine("var schemaId = id.get();")
+                .addContentLine("if (schemaId.endsWith(\"#\")) {")
+                .addContentLine("schemaId = schemaId.substring(0, schemaId.length() - 1);")
+                .addContent("return ").addContent(JsonObject.class)
+                .addContentLine(".builder().from(entity).set(\"$id\", schemaId).build();")
+                .addContentLine("}")
+                .addContentLine("return entity;");
+    }
+
+    private static void embeddedSchemaMethod(Method.Builder method) {
+        method.name("embeddedSchema")
+                .isStatic(true)
+                .accessModifier(AccessModifier.PRIVATE)
+                .returnType(TypeName.create(JsonValue.class))
+                .addParameter(param -> param.name("schema").type(TypeNames.STRING))
+                .addParameter(param -> param.name("entitiesById").type(TypeName.builder(TypeNames.MAP)
+                        .addTypeArgument(TypeNames.STRING)
+                        .addTypeArgument(TypeName.create(JsonObject.class))
+                        .build()))
+                .addContentLine("var value = entitySchema(schema);")
+                .addContent("if (!(value instanceof ").addContent(JsonObject.class).addContentLine(" entity)) {")
+                .addContentLine("return value;")
+                .addContentLine("}")
+                .addContentLine("var id = entity.stringValue(\"$id\");")
+                .addContentLine("if (id.isEmpty()) {")
+                .addContentLine("return entity;")
+                .addContentLine("}")
+                .addContentLine("var schemaId = id.get();")
+                .addContentLine("var previous = entitiesById.putIfAbsent(schemaId, entity);")
+                .addContentLine("if (previous == null) {")
+                .addContentLine("return entity;")
+                .addContentLine("}")
+                .addContentLine("if (!previous.equals(entity)) {")
+                .addContent("throw new ").addContent(IllegalStateException.class)
+                .addContentLine("(\"Conflicting tool input schemas for \" + schemaId);")
+                .addContentLine("}")
+                .addContent("return ").addContent(JsonObject.class)
+                .addContentLine(".builder().set(\"$ref\", schemaId).build();");
+    }
+
+    private static void addTypeSchemaBody(Method.Builder method, TypeName typeName, boolean optionalInput, String provider) {
         if (isCollection(typeName)) {
             TypeName argument = typeName.boxed().typeArguments().getFirst();
-            method.addContent("builder.append(\"\\\"")
-                    .addContent(element.elementName())
-                    .addContentLine("\\\": {\");");
-
-            description.ifPresent(desc -> addDescription(method, desc));
-
-            method.addContentLine("builder.append(\"\\\"type\\\": \\\"array\\\",\");")
-                    .addContent("builder.append(\"\\\"items\\\": {\\\"type\\\": \\\"")
-                    .addContent(mapTypeName(argument))
-                    .addContentLine("\\\" }\");")
-                    .addContentLine("builder.append(\"}\");");
+            method.addContentLine("builder.append(\"\\\"type\\\": \\\"array\\\", \\\"items\\\": \");");
+            if (optionalInput && !isCollection(argument) && !isPrimitiveJsonSchemaType(argument)) {
+                // Exclude null at the item boundary without changing the provider's schema resource.
+                method.addContentLine("builder.append(\"{\\\"allOf\\\":[\");");
+                addTypeSchema(method, argument, true, provider);
+                method.addContentLine("builder.append(\",{\\\"not\\\":{\\\"type\\\":\\\"null\\\"}}]}\");");
+            } else {
+                addTypeSchema(method, argument, optionalInput, provider);
+            }
             return;
         }
-
-        String schemaField = "inputSchema_" + element.elementName();
-        addSchemaField(tool, schemaField, typeName, true);
-        method.addContent("builder.append(\"\\\"")
-                .addContent(element.elementName())
-                .addContent("\\\": \" + ")
-                .addContent(schemaField)
+        String bounds = optionalInput ? NUMBER_BOUNDS.getOrDefault(typeName, "") : "";
+        method.addContent("builder.append(")
+                .addContentLiteral("\"type\": \"" + mapTypeName(typeName) + "\"" + bounds)
                 .addContentLine(");");
     }
 
-    private static void addDescription(Method.Builder method, String description) {
-        method.addContent("builder.append(\"\\\"description\\\": \\\"")
-                .addContent(description)
-                .addContentLine("\\\",\");");
+    private static String integerBounds(long minimum, long maximum) {
+        return ", \"minimum\": " + minimum + ", \"maximum\": " + maximum;
     }
 
-    private static boolean isCollection(TypeName typeName) {
-        return TypeNames.LIST.equals(typeName)
-                || COLLECTION.equals(typeName);
+    private static String floatBounds() {
+        // This midpoint is exact in binary64. At the midpoint, rounding to binary32 produces infinity.
+        BigDecimal overflow = new BigDecimal((double) Float.MAX_VALUE + 0.5d * Math.ulp(Float.MAX_VALUE));
+        return ", \"exclusiveMinimum\": -" + overflow + ", \"exclusiveMaximum\": " + overflow;
+    }
+
+    private static String doubleBounds() {
+        // The limit itself must be finite in clients that parse JSON numbers as binary64.
+        BigDecimal maximum = new BigDecimal(Double.MAX_VALUE);
+        return ", \"minimum\": -" + maximum + ", \"maximum\": " + maximum;
+    }
+
+    private static void addDescription(Method.Builder method, String description) {
+        method.addContent("builder.append(")
+                .addContentLiteral("\"description\": " + JsonString.create(description) + ",")
+                .addContentLine(");");
     }
 
     private static boolean isPrimitiveJsonSchemaType(TypeName typeName) {

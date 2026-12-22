@@ -50,6 +50,29 @@ class McpParametersTest {
     }
 
     @Test
+    void bindsParsedArgumentsWithoutCopyingTheDocument() {
+        JsonObject arguments = JsonParser.create("""
+                {"enabled":true,"document":"content"}
+                """).readJsonObject();
+        McpParameters parameters = McpParameters.create(arguments);
+
+        JsonObject bound = parameters.as(JsonObject.class).orElseThrow();
+
+        assertThat(bound, sameInstance(arguments));
+    }
+
+    @Test
+    void containsIncludesExplicitNullProperties() {
+        var parameters = McpParameters.create(JsonParser.create("{\"present\":false,\"unset\":null}").readJsonObject());
+
+        assertThat(parameters.contains("present"), is(true));
+        assertThat(parameters.contains("unset"), is(true));
+        assertThat(parameters.contains("missing"), is(false));
+        assertThat(parameters.get("present").contains("anything"), is(false));
+        assertThrows(NullPointerException.class, () -> parameters.contains(null));
+    }
+
+    @Test
     void createsFromMap() {
         Map<String, Object> values = new HashMap<>();
         values.put("name", "metadata");
